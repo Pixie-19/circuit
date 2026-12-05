@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
-import { config } from "@/lib/blockchain/config";
+import { config } from "@/lib/bloxchain/config";
 
 export function Providers({
   children,

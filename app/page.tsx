@@ -1,6 +1,12 @@
 
 import { WalletConnect } from "@/components/wallet/wallet-connect";
 import { WalletBalance } from "@/components/wallet/wallet-balance";
+import { BloxchainStatus } from "@/components/bloxchain/bloxchain-status";
+import { AccountPredictor } from "@/components/bloxchain/account-predictor";
+import { AccountInspector } from "@/components/bloxchain/account-inspector";
+import { GovernanceInspector } from "@/components/bloxchain/governance-inspector";
+import { AccountCreationPreflight } from "@/components/bloxchain/account-creation-preflight";
+import { GovernedDemoPanel } from "@/components/circuit/governed-demo-panel";
 
 export default function Home() {
   return (
@@ -18,6 +24,12 @@ export default function Home() {
 
         <WalletConnect />
         <WalletBalance />
+        <BloxchainStatus />
+        <AccountPredictor />
+        <AccountInspector />
+        <GovernanceInspector />
+        <AccountCreationPreflight />
+        <GovernedDemoPanel />
       </div>
     </main>
   );
