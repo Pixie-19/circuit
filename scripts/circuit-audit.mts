@@ -3,8 +3,11 @@
  *
  *   npx vite-node -c vitest.config.ts scripts/circuit-audit.mts
  *
- * Holds no wallet, signs nothing, sends nothing. Uses eth_getTransactionCount,
+ * Holds no wallet, submits nothing. Uses eth_getTransactionCount,
  * eth_estimateGas, eth_call, eth_getBalance and eth_simulateV1 only.
+ * Reads go through the audit RPC (CIRCUIT_AUDIT_RPC_URL, then the public
+ * fallback), after that endpoint answers Sepolia chain id 11155111.
+ * The application transport is not used and is not changed.
  * Every number it prints is read from the live Sepolia RPC at run time.
  */
 import { ABIS, type Address, type Hex } from "@bloxchain/sdk";
@@ -18,9 +21,10 @@ import {
   keccak256,
   numberToHex,
   type Abi,
+  type PublicClient,
 } from "viem";
 
-import { createGovernancePublicClient } from "@/lib/bloxchain/governance-client";
+import { openAuditPublicClient } from "@/lib/circuit/audit-rpc";
 import { actionRecorderAbi, actionRecorderBytecode } from "@/lib/circuit/action-recorder-artifact";
 import {
   APPROVED_FLOW,
@@ -36,7 +40,7 @@ import { DEMO_PROPOSAL } from "@/lib/circuit/proposal";
 import { evaluateProposal } from "@/lib/circuit/risk-policy";
 
 const { account: ACCOUNT, owner: OWNER, broadcaster: BROADCASTER } = APPROVED_FLOW;
-const client = createGovernancePublicClient();
+let client: PublicClient | null = null;
 const recorderAbi = actionRecorderAbi as unknown as Abi;
 const eth = (wei: bigint) => `${formatEther(wei)} ETH`;
 const section = (t: string) => console.log(`\n=== ${t} ===`);
@@ -64,7 +68,7 @@ const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
 async function rawCallOk(data: Hex, gas: bigint): Promise<boolean | "?"> {
   try {
     const out = (await withTimeout(
-      client.request({
+      requireClient().request({
         method: "eth_call",
         params: [{ from: OWNER, data, gas: numberToHex(gas) }, "latest"],
       } as never),
@@ -76,15 +80,32 @@ async function rawCallOk(data: Hex, gas: bigint): Promise<boolean | "?"> {
   }
 }
 
+function requireClient(): PublicClient {
+  if (!client) throw new Error("audit client is not open");
+  return client;
+}
+
 async function main() {
-  const block = await client.getBlock();
+  const opened = await openAuditPublicClient({
+    fetch: globalThis.fetch,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now: () => new Date(),
+    env: process.env,
+  });
+  client = opened.client;
+  section("Audit RPC");
+  line("endpoint", `${opened.endpoint.label} (${opened.endpoint.role})`);
+  line("chain checked", "11155111 before use");
+  for (const error of opened.errors) line(`skipped ${error.label}`, error.message);
+
+  const block = await requireClient().getBlock();
   section("Environment");
-  line("chain", `Sepolia ${await client.getChainId()}`);
+  line("chain", `Sepolia ${await requireClient().getChainId()}`);
   line("block", `${block.number} (${new Date(Number(block.timestamp) * 1000).toISOString()})`);
   line("block gas limit", block.gasLimit);
   line("block base fee (wei)", block.baseFeePerGas);
   try {
-    line("node", await client.request({ method: "web3_clientVersion" } as never));
+    line("node", await requireClient().request({ method: "web3_clientVersion" } as never));
   } catch (e) {
     line("node", `web3_clientVersion unavailable: ${(e as Error).message.split("\n")[0]}`);
   }
@@ -109,8 +130,8 @@ async function main() {
   /* ------------------------------------------------------------------ */
   section("PART 3: nonce and address (fetched now)");
   const [latest, pending] = await Promise.all([
-    client.getTransactionCount({ address: OWNER, blockTag: "latest" }),
-    client.getTransactionCount({ address: OWNER, blockTag: "pending" }),
+    requireClient().getTransactionCount({ address: OWNER, blockTag: "latest" }),
+    requireClient().getTransactionCount({ address: OWNER, blockTag: "pending" }),
   ]);
   line("owner latest nonce", latest);
   line("owner pending nonce", pending);
@@ -122,34 +143,34 @@ async function main() {
   line("predicted address (independent RLP)", fromRlp);
   verdict("three independent derivations agree", fromApp.toLowerCase() === fromViem.toLowerCase() && fromViem.toLowerCase() === fromRlp.toLowerCase());
   verdict("no pending owner transaction (latest == pending)", latest === pending);
-  const code = await client.getCode({ address: fromApp });
+  const code = await requireClient().getCode({ address: fromApp });
   verdict("predicted address is empty on-chain", !code || code === "0x");
   const stale = "0x1a38F983bCf9c6c3Ea24CD51317D7fF16a4512a1";
   line("E0.1 dry-run address (stale reference)", `${stale} ${fromApp.toLowerCase() === stale.toLowerCase() ? "== current prediction" : "!= current prediction"}`);
 
   /* ------------------------------------------------------------------ */
   section("PART 3: gas (exact deployment transaction)");
-  const fees = await client.estimateFeesPerGas();
+  const fees = await requireClient().estimateFeesPerGas();
   line("estimateFeesPerGas maxFeePerGas (wei)", fees.maxFeePerGas);
   line("estimateFeesPerGas priority (wei)", fees.maxPriorityFeePerGas);
   line("max fee (gwei)", formatGwei(fees.maxFeePerGas ?? BigInt(0)));
 
   let estimate = BigInt(0);
   try {
-    estimate = await client.estimateGas({ account: OWNER, data: tx.data });
+    estimate = await requireClient().estimateGas({ account: OWNER, data: tx.data });
   } catch (e) {
     console.log("eth_estimateGas failed:", (e as Error).message.split("\n")[0]);
   }
   line("eth_estimateGas (viem, exact tx)", estimate);
   try {
-    const raw = (await client.request({ method: "eth_estimateGas", params: [{ from: OWNER, data: tx.data }, "latest"] } as never)) as Hex;
+    const raw = (await requireClient().request({ method: "eth_estimateGas", params: [{ from: OWNER, data: tx.data }, "latest"] } as never)) as Hex;
     line("eth_estimateGas (raw RPC, exact tx)", BigInt(raw));
   } catch (e) {
     line("eth_estimateGas (raw RPC)", `failed: ${(e as Error).message.split("\n")[0]}`);
   }
 
   // Measured gas via eth_simulateV1 (no cap, then at the cap).
-  const sim = await client.simulateBlocks({ blocks: [{ calls: [{ account: OWNER, data: tx.data }] as never }] });
+  const sim = await requireClient().simulateBlocks({ blocks: [{ calls: [{ account: OWNER, data: tx.data }] as never }] });
   const first = sim[0].calls[0] as unknown as { status: string; gasUsed: bigint };
   line("eth_simulateV1 deployment status", first.status);
   line("eth_simulateV1 deployment gasUsed", first.gasUsed);
@@ -171,7 +192,7 @@ async function main() {
   verdict("derived limit not above the cap", derived !== null);
   verdict("real deployment gas (min limit) is below the cap", minimum <= DEPLOY_GAS_CAP);
   const upfront = (derived ?? DEPLOY_GAS_CAP) * (fees.maxFeePerGas ?? BigInt(0));
-  const ownerBalance = await client.getBalance({ address: OWNER });
+  const ownerBalance = await requireClient().getBalance({ address: OWNER });
   line("owner balance", eth(ownerBalance));
   line("max upfront (limit x maxFee)", eth(upfront));
   verdict("owner balance covers max upfront at the estimated fee", ownerBalance >= upfront);
@@ -198,7 +219,7 @@ async function main() {
     { label: "recordCount()", call: { account: OWNER, to: fromApp, ...rec("recordCount", []) } },
   ];
   // The governed account holds no ETH, so give it 1 ETH inside the simulation only; that lets the "governor sends value" case run.
-  const s2 = await client.simulateBlocks({
+  const s2 = await requireClient().simulateBlocks({
     blocks: [{ calls: calls.map((c) => c.call) as never, stateOverrides: [{ address: ACCOUNT, balance: BigInt("1000000000000000000") }] }],
   });
   const r = s2[0].calls as unknown as Array<{ status: string; data?: Hex; gasUsed: bigint }>;
@@ -224,9 +245,9 @@ async function main() {
 
   /* ------------------------------------------------------------------ */
   section("PART 4: broadcaster readiness");
-  const bBalance = await client.getBalance({ address: BROADCASTER });
-  const bNonce = await client.getTransactionCount({ address: BROADCASTER, blockTag: "pending" });
-  const bCode = await client.getCode({ address: BROADCASTER });
+  const bBalance = await requireClient().getBalance({ address: BROADCASTER });
+  const bNonce = await requireClient().getTransactionCount({ address: BROADCASTER, blockTag: "pending" });
+  const bCode = await requireClient().getCode({ address: BROADCASTER });
   line("broadcaster", BROADCASTER);
   line("balance", `${eth(bBalance)} (${bBalance} wei)`);
   line("transaction count (pending)", bNonce);
@@ -257,7 +278,7 @@ async function main() {
     proposal: DEMO_PROPOSAL,
     nowSeconds: Number(block.timestamp),
   });
-  const s3 = await client.simulateBlocks({ blocks: [{ calls: built.calls.map((c) => c.call) as never }] });
+  const s3 = await requireClient().simulateBlocks({ blocks: [{ calls: built.calls.map((c) => c.call) as never }] });
   const r3 = s3[0].calls as unknown as Array<{ status: string; gasUsed: bigint }>;
   console.log("  inner gas actually used (simulation, as the account):");
   built.calls.forEach((c, i) => {

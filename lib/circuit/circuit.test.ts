@@ -794,6 +794,7 @@ describe("source audit: wallet access is confined to two files", () => {
       .map((f) => join(root, "lib", "circuit", f)),
     join(root, "scripts", "circuit-dryrun.mts"),
     join(root, "scripts", "circuit-audit.mts"),
+    join(root, "scripts", "circuit-readiness.mts"),
   ];
   // Everything else must stay offline and wallet-free, exactly as in E0.1.
   const files = all.filter((f) => !WALLET_SIDE.includes(rel(f)));
@@ -820,6 +821,8 @@ describe("source audit: wallet access is confined to two files", () => {
   it("scans exactly the expected files (a new file here must be reviewed and added on purpose)", () => {
     expect(files.map(rel).sort()).toEqual([
       "/lib/circuit/action-recorder-artifact.ts",
+      "/lib/circuit/audit-readiness.ts",
+      "/lib/circuit/audit-rpc.ts",
       "/lib/circuit/flow-reads.ts",
       "/lib/circuit/flow-state.ts",
       "/lib/circuit/flow-tx.ts",
@@ -829,6 +832,7 @@ describe("source audit: wallet access is confined to two files", () => {
       "/lib/circuit/risk-policy.ts",
       "/scripts/circuit-audit.mts",
       "/scripts/circuit-dryrun.mts",
+      "/scripts/circuit-readiness.mts",
     ]);
     expect(walletFiles.map(rel).sort()).toEqual(WALLET_SIDE);
   });
