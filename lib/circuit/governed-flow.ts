@@ -815,6 +815,23 @@ export function errorNameOf(result: RawCallResult): string {
   return message ? `unknown (${message.split("\n")[0]})` : "unknown";
 }
 
+/**
+ * Names revert bytes with the Bloxchain error ABI. Empty or unknown bytes return
+ * null. This does not invent a name from a wallet or RPC message.
+ */
+export function nameCustomError(data: string | null | undefined): string | null {
+  if (!data || !/^0x[0-9a-fA-F]{8,}$/.test(data)) return null;
+  try {
+    const decoded = decodeErrorResult({ abi: decodeAbi, data: data as Hex });
+    const args = (decoded.args as readonly unknown[] | undefined)?.map((arg) =>
+      typeof arg === "bigint" ? arg.toString() : String(arg),
+    );
+    return args && args.length > 0 ? `${decoded.errorName}(${args.join(", ")})` : decoded.errorName;
+  } catch {
+    return null;
+  }
+}
+
 function decodeRead(abi: Abi, functionName: string, result: RawCallResult): unknown {
   if (result.status !== "success" || !result.data) return undefined;
   try {

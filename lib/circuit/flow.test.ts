@@ -1,4 +1,5 @@
 import {
+  ALL_ERROR_ABI,
   ENGINE_BLOX_EVENTS_ABI,
   TxAction,
   buildMetaTxTypedData,
@@ -10,9 +11,16 @@ import {
 import {
   decodeFunctionData,
   encodeAbiParameters,
+  encodeErrorResult,
   encodeEventTopics,
   encodeFunctionData,
+  getTypesForEIP712Domain,
   hashTypedData,
+  isAddress,
+  isAddressEqual,
+  isHex,
+  recoverAddress,
+  serializeTypedData,
   type Abi,
   type Hash,
 } from "viem";
@@ -28,6 +36,8 @@ import { FlowController, applyReceipt, buildContext, type FlowDeps } from "./flo
 import {
   FLOW_LIMITS,
   STEP_ORDER,
+  approvedChainActor,
+  configuredRoles,
   doneSteps,
   emptyJournal,
   evaluateStep,
@@ -48,7 +58,7 @@ import {
   type StepId,
   type SubmitPlan,
 } from "./flow-state";
-import { planDeploy } from "./flow-reads";
+import { explainSubmissionSimulation, planDeploy } from "./flow-reads";
 import {
   APPROVED_FLOW,
   DEPLOY_GAS_CAP,
@@ -63,6 +73,7 @@ import {
   outerGasStatus,
   padDeployEstimate,
   predictDeployAddress,
+  signReview,
   submitGasLimit,
   txKey,
   typedDataJson,
@@ -325,6 +336,146 @@ describe("broadcaster submissions", () => {
     expect(() => JSON.parse(json)).not.toThrow();
     expect(JSON.parse(json).domain.verifyingContract).toBe(ACCOUNT);
     expect(JSON.parse(json).primaryType).toBe("MetaTransaction");
+  });
+
+  it("serializes the wallet request as eth_signTypedData_v4 JSON without changing the payload", () => {
+    const prepared = makePrepared(intentFor("guard-config", recorder), BigInt(0), NOW_MS / 1000);
+    const typed = prepared.typedData;
+    const message = typed.message as {
+      data: Hex;
+      params: {
+        action: number;
+        chainId: bigint;
+        deadline: bigint;
+        handlerContract: Address;
+        handlerSelector: Hex;
+        maxGasPrice: bigint;
+        nonce: bigint;
+        signer: Address;
+      };
+      txRecord: { params: { executionParams: Hex; executionSelector: Hex; operationType: Hex } };
+    };
+    const nonceBefore = message.params.nonce;
+    const deadlineBefore = message.params.deadline;
+    const contractBefore = typed.domain.verifyingContract;
+
+    const types = {
+      EIP712Domain: getTypesForEIP712Domain({ domain: typed.domain }),
+      ...typed.types,
+    };
+    const serialized = serializeTypedData({
+      domain: typed.domain,
+      message: typed.message,
+      primaryType: typed.primaryType,
+      types,
+    } as never);
+    const parsed = JSON.parse(serialized) as {
+      domain: { chainId: number; name: string; verifyingContract: string; version: string };
+      message: {
+        data: string;
+        params: {
+          action: number;
+          chainId: string;
+          deadline: string;
+          handlerContract: string;
+          handlerSelector: string;
+          maxGasPrice: string;
+          nonce: string;
+          signer: string;
+        };
+        txRecord: { params: { executionParams: string; executionSelector: string; operationType: string } };
+      };
+      primaryType: string;
+      types: { EIP712Domain: { name: string; type: string }[] };
+    };
+
+    expect(message.params.nonce).toBe(nonceBefore);
+    expect(typeof message.params.nonce).toBe("bigint");
+    expect(message.params.deadline).toBe(deadlineBefore);
+    expect(typed.domain.verifyingContract).toBe(contractBefore);
+
+    const request = [OWNER, serialized] as const;
+    expect(request[0]).toBe(OWNER);
+    expect(typeof request[1]).toBe("string");
+    expect(parsed.primaryType).toBe("MetaTransaction");
+    expect(parsed.domain).toEqual({
+      name: "Bloxchain",
+      version: "1.1.0",
+      chainId: sepolia.id,
+      verifyingContract: ACCOUNT.toLowerCase(),
+    });
+    expect(parsed.types.EIP712Domain).toEqual([
+      { name: "name", type: "string" },
+      { name: "version", type: "string" },
+      { name: "chainId", type: "uint256" },
+      { name: "verifyingContract", type: "address" },
+    ]);
+    expect(Object.keys(parsed.types)[0]).toBe("EIP712Domain");
+    expect(parsed.message.params.nonce).toBe("0");
+    expect(parsed.message.params.maxGasPrice).toBe("0");
+    expect(parsed.message.params.chainId).toBe(String(sepolia.id));
+    expect(parsed.message.params.deadline).toBe(deadlineBefore.toString());
+    expect(parsed.message.params.action).toBe(TxAction.SIGN_META_REQUEST_AND_APPROVE);
+    expect(isAddress(parsed.message.params.signer)).toBe(true);
+    expect(isAddress(parsed.message.params.handlerContract)).toBe(true);
+    expect(isHex(parsed.message.params.handlerSelector)).toBe(true);
+    expect(isHex(parsed.message.txRecord.params.executionSelector)).toBe(true);
+    expect(isHex(parsed.message.txRecord.params.operationType)).toBe(true);
+    expect(isHex(parsed.message.txRecord.params.executionParams)).toBe(true);
+    expect(isHex(parsed.message.data)).toBe(true);
+    expect(parsed.message.params.nonce.startsWith("0x")).toBe(false);
+    expect(parsed.message.params.deadline.startsWith("0x")).toBe(false);
+  });
+
+  it("shows the domain, primary type, digest, nonce, deadline, target and recorder before a signature exists", () => {
+    const deployed = "0xa1528e1b03476189b81d7984d442631331e4c332" as Address;
+    const prepared = makePrepared(intentFor("guard-config", deployed), BigInt(0), NOW_MS / 1000);
+    const review = signReview(prepared);
+    expect(review).toMatchObject({
+      domainName: "Bloxchain",
+      domainVersion: "1.1.0",
+      domainChainId: sepolia.id,
+      verifyingContract: ACCOUNT,
+      primaryType: "MetaTransaction",
+      digest: prepared.contractDigest,
+      digestsMatch: true,
+      nonce: BigInt(0),
+      deadline: prepared.unsigned.params.deadline,
+      maxGasPrice: BigInt(0),
+      signer: ownerKey.address,
+      messageChainId: BigInt(sepolia.id),
+      action: TxAction.SIGN_META_REQUEST_AND_APPROVE,
+      handlerContract: ACCOUNT,
+      target: ACCOUNT,
+      recorder: deployed,
+      recorderBound: true,
+    });
+    expect(review.localDigest).toBe(review.digest);
+  });
+
+  it("cannot reuse a signature after the nonce or the deadline changes", async () => {
+    const signed = await signedFor("guard-config", recorder);
+    const decoded = decodeFunctionData({ abi: accountAbi, data: signed.tx.data });
+    const [meta] = decoded.args as unknown as [MetaTransaction];
+    const spec = STEP_SPECS["guard-config"];
+
+    const changedNonce = encodeFunctionData({
+      abi: accountAbi,
+      functionName: spec.submitFunction,
+      args: [{ ...meta, params: { ...meta.params, nonce: meta.params.nonce + BigInt(1) } }],
+    });
+    const nonceProblems = (await verifySubmitTx({ ...signed.tx, data: changedNonce }, signed.prepared)).join("\n");
+    expect(nonceProblems).toMatch(/Encoded nonce differs/);
+    expect(nonceProblems).toMatch(/digest of the encoded calldata is not the digest the owner signed/);
+
+    const changedDeadline = encodeFunctionData({
+      abi: accountAbi,
+      functionName: spec.submitFunction,
+      args: [{ ...meta, params: { ...meta.params, deadline: meta.params.deadline + BigInt(1) } }],
+    });
+    const deadlineProblems = (await verifySubmitTx({ ...signed.tx, data: changedDeadline }, signed.prepared)).join("\n");
+    expect(deadlineProblems).toMatch(/Encoded deadline differs/);
+    expect(deadlineProblems).toMatch(/digest of the encoded calldata is not the digest the owner signed/);
   });
 });
 
@@ -687,6 +838,27 @@ describe("evaluateStep: signing and submitting", () => {
     expect(evaluateStep("guard-sign", ctxOf({ snapshot: governed, prepared: { "guard-config": prepared } })).ready).toBe(true);
   });
 
+  it("the signing step does not fail its own in-progress lock, and a different step does", () => {
+    const prepared = makePrepared(intentFor("guard-config", recorder0), BigInt(0), NOW_MS / 1000);
+    const own = ctxOf({ snapshot: governed, prepared: { "guard-config": prepared }, busy: true, activeStep: "guard-sign" });
+    expect(evaluateStep("guard-sign", own).ready).toBe(true);
+    expect(evaluateStep("guard-sign", own).checks.find((c) => c.id === "not-busy")?.detail).toMatch(/this step/i);
+    const other = evaluateStep("role-sign", own);
+    expect(other.ready).toBe(false);
+    expect(other.checks.find((c) => c.id === "not-busy")?.ok).toBe(false);
+  });
+
+  it("a busy lock with no owning step still blocks, and does not discard an unresolved transaction", () => {
+    const prepared = makePrepared(intentFor("guard-config", recorder0), BigInt(0), NOW_MS / 1000);
+    const hash = `0x${"ab".repeat(32)}` as Hex;
+    const journal = { ...emptyJournal(ACCOUNT), entries: { deploy: { hash, at: 1 } } };
+    const ctx = ctxOf({ snapshot: governed, prepared: { "guard-config": prepared }, busy: true, activeStep: null, journal });
+    expect(failing("guard-sign", ctx)).toEqual(["not-busy"]);
+    expect(ctx.journal.entries.deploy).toEqual({ hash, at: 1 });
+    expect(evaluateStep("guard-sign", { ...ctx, busy: false }).checks.find((c) => c.id === "not-busy")?.ok).toBe(true);
+    expect(ctx.journal.entries.deploy?.hash).toBe(hash);
+  });
+
   it("signing needs the OWNER wallet, not the broadcaster", () => {
     const prepared = makePrepared(intentFor("guard-config", recorder0), BigInt(0), NOW_MS / 1000);
     const ctx = ctxOf({ snapshot: governed, prepared: { "guard-config": prepared }, connection: { isConnected: true, address: BROADCASTER, chainId: sepolia.id } });
@@ -757,6 +929,19 @@ describe("evaluateStep: signing and submitting", () => {
   it("is blocked when the simulation says the inner call would fail", async () => {
     const ctx = await submitCtx();
     const plan = { ...ctx.submitPlans["guard-config"]!, simulation: { ok: false, detail: "inner FAILED" } };
+    expect(failing("guard-submit", { ...ctx, submitPlans: { "guard-config": plan } })).toContain("simulation");
+  });
+
+  it("an undiagnosed simulation still blocks submission", async () => {
+    const ctx = await submitCtx();
+    const note = explainSubmissionSimulation(
+      { status: "0x0", returnData: "0x", gasUsed: "0x10", error: { message: "execution reverted", data: "0x" } },
+      BigInt(3647620),
+    );
+    expect(note.ok).toBe(false);
+    const plan = { ...ctx.submitPlans["guard-config"]!, simulation: note };
+    const evaluation = evaluateStep("guard-submit", { ...ctx, submitPlans: { "guard-config": plan } });
+    expect(evaluation.ready).toBe(false);
     expect(failing("guard-submit", { ...ctx, submitPlans: { "guard-config": plan } })).toContain("simulation");
   });
 
@@ -1259,6 +1444,8 @@ describe("controller: signing", () => {
     expect(req.typedData.domain.verifyingContract).toBe(ACCOUNT);
     expect(req.typedData.primaryType).toBe("MetaTransaction");
     const signed = c.getView().signed["guard-config"]!;
+    const recovered = await recoverAddress({ hash: signed.prepared.contractDigest, signature: signed.signature });
+    expect(isAddressEqual(recovered, signed.prepared.intent.owner)).toBe(true);
     expect(signed.tx.account).toBe(BROADCASTER);
     expect(w.sendTransaction).toHaveBeenCalledTimes(1); // only the deployment; signing broadcast nothing
     expect(JSON.stringify([...w.storage.data.values()])).not.toContain(signed.signature);
@@ -1298,6 +1485,58 @@ describe("controller: signing", () => {
     const out = await doSign(c, w, "guard-config");
     expect(out.accepted && out.state.status).toBe("rejected");
     expect(c.getView().signed["guard-config"]).toBeUndefined();
+  });
+
+  it("cancelling the signature releases only that step's lock and keeps the deploy record", async () => {
+    const { w, c } = await ready();
+    const deployRecord = c.getView().journal.entries.deploy;
+    expect(deployRecord?.hash).toBeTruthy();
+    w.signImpl = async () => {
+      throw Object.assign(new Error("User rejected the request."), { name: "UserRejectedRequestError", code: 4001 });
+    };
+    const out = await doSign(c, w, "guard-config");
+    expect(out.accepted && out.state.status).toBe("rejected");
+    expect(c.getView().busy).toBe(false);
+    expect(c.getView().runs["guard-sign"]?.status).toBe("rejected");
+    expect(c.getView().runs.deploy?.status ?? "idle").toBe("idle");
+    expect(c.getView().journal.entries.deploy).toEqual(deployRecord);
+    expect(c.getView().signed["guard-config"]).toBeUndefined();
+    w.signImpl = undefined;
+    const again = await doSign(c, w, "guard-config");
+    expect(again.accepted && again.state.status).toBe("idle");
+  });
+
+  it("a second action is refused while the signature request is still open", async () => {
+    const { w, c } = await ready();
+    let release: (value: Hex) => void = () => {};
+    w.signImpl = () => new Promise<Hex>((resolve) => { release = resolve; });
+    const pending = doSign(c, w, "guard-config");
+    await vi.waitFor(() => expect(c.getView().runs["guard-sign"]?.status).toBe("working"));
+    const deployRecord = c.getView().journal.entries.deploy;
+    const second = await c.deploy(w.deps, { predicted: predictDeployAddress(OWNER, 1), txKey: "0x" });
+    expect(second).toEqual({ accepted: false, reason: "busy" });
+    expect(c.getView().journal.entries.deploy).toEqual(deployRecord);
+    const prepared = c.getView().prepared["guard-config"]!;
+    release(await ownerKey.sign({ hash: prepared.contractDigest }));
+    const out = await pending;
+    expect(out.accepted && out.state.status).toBe("idle");
+    expect(c.getView().busy).toBe(false);
+    expect(c.getView().journal.entries.deploy).toEqual(deployRecord);
+  });
+
+  it("a Phantom simulation failure stores no signature and does not drop the journal", async () => {
+    const { w, c } = await ready();
+    const deployRecord = c.getView().journal.entries.deploy;
+    w.signImpl = async () => {
+      throw new Error("Simulation failed");
+    };
+    const out = await doSign(c, w, "guard-config");
+    expect(out.accepted && out.state.status).toBe("failed");
+    if (out.accepted && out.state.status === "failed") expect(out.state.message).toMatch(/Simulation failed/);
+    expect(c.getView().signed["guard-config"]).toBeUndefined();
+    expect(c.getView().busy).toBe(false);
+    expect(c.getView().journal.entries.deploy).toEqual(deployRecord);
+    expect(w.sendTransaction).toHaveBeenCalledTimes(1);
   });
 
   it("a signature from a different wallet than the owner is refused and stored nowhere", async () => {
@@ -2142,6 +2381,242 @@ describe("wrong-wallet and wrong-chain restrictions remain intact", () => {
     await doDeploy(c, w);
     expect(w.sendTransaction).not.toHaveBeenCalled();
     expect(w.signTypedData).not.toHaveBeenCalled();
+  });
+});
+
+describe("submission simulation diagnostics", () => {
+  const limit = BigInt(3647620);
+  const noPermission = encodeErrorResult({
+    abi: ALL_ERROR_ABI,
+    errorName: "NoPermission",
+    args: [BROADCASTER],
+  });
+  const mismatch = encodeErrorResult({
+    abi: ALL_ERROR_ABI,
+    errorName: "MetaTxHandlerSelectorMismatch",
+    args: ["0x00000000", "0xc696bdee"],
+  });
+  const innerLog = (status: number) =>
+    transactionEvent({
+      status,
+      functionHash: STEP_SPECS["guard-config"].executionSelector,
+      target: ACCOUNT,
+      operationType: STEP_SPECS["guard-config"].operationType,
+    });
+
+  it("names a custom error carried in error.data and keeps returnData separate", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x0", returnData: "0x", gasUsed: "0x3e8", error: { data: noPermission, message: "execution reverted" } },
+      limit,
+    );
+    expect(note.ok).toBe(false);
+    expect(note.errorData).toBe(noPermission);
+    expect(note.returnData).toBe("0x");
+    expect(note.gasUsed).toBe(BigInt(1000));
+    expect(note.detail).toMatch(/Outer call reverted: NoPermission\(0x182694d597eBe64e1bdA573df82FE52A20E09bD1\)/);
+    expect(note.detail).not.toMatch(/unknown function|returned no data|Out of gas/);
+  });
+
+  it("calls an empty error.data and empty returnData undiagnosed", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x0", returnData: "0x", gasUsed: "0x10", error: { data: "0x", message: 'The contract function "<unknown>" returned no data ("0x").' } },
+      limit,
+    );
+    expect(note.ok).toBe(false);
+    expect(note.errorData).toBe("0x");
+    expect(note.returnData).toBe("0x");
+    expect(note.detail).toMatch(/no revert data/);
+    expect(note.detail).toMatch(/undiagnosed/);
+    expect(note.detail).not.toMatch(/unknown function|NoPermission|Out of gas/);
+  });
+
+  it("decodes a non-empty returnData when error.data is empty", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x0", returnData: mismatch, gasUsed: "0x20", error: { data: "0x" } },
+      limit,
+    );
+    expect(note.ok).toBe(false);
+    expect(note.returnData).toBe(mismatch);
+    expect(note.errorData).toBe("0x");
+    expect(note.detail).toMatch(/Outer call reverted: MetaTxHandlerSelectorMismatch\(0x00000000, 0xc696bdee\)/);
+  });
+
+  it("mentions out of gas only as a possibility when usage reaches the supplied limit", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x0", returnData: "0x", gasUsed: `0x${limit.toString(16)}`, error: { data: "0x" } },
+      limit,
+    );
+    expect(note.ok).toBe(false);
+    expect(note.gasUsed).toBe(limit);
+    expect(note.detail).toMatch(/undiagnosed/);
+    expect(note.detail).toMatch(/Out of gas is a possible explanation, not a proven cause/);
+  });
+
+  it("does not mention out of gas when a named revert used less than the limit", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x0", returnData: "0x", gasUsed: "0x3e8", error: { data: noPermission } },
+      limit,
+    );
+    expect(note.detail).toMatch(/NoPermission/);
+    expect(note.detail).not.toMatch(/Out of gas/);
+    expect(note.gasUsed).toBeLessThan(limit);
+  });
+
+  it("treats a reverted outer call as an outer failure even if an inner log is present", () => {
+    const note = explainSubmissionSimulation(
+      {
+        status: "0x0",
+        returnData: "0x",
+        gasUsed: "0x3e8",
+        error: { data: noPermission },
+        logs: [innerLog(6)],
+      },
+      limit,
+    );
+    expect(note.ok).toBe(false);
+    expect(note.detail).toMatch(/^Outer call reverted:/);
+    expect(note.detail).not.toMatch(/inner record/);
+  });
+
+  it("treats a successful outer call with a FAILED record as an inner failure and blocks it", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x1", returnData: "0x", gasUsed: "0x3e8", logs: [innerLog(6)] },
+      limit,
+    );
+    expect(note.ok).toBe(false);
+    expect(note.detail).toMatch(/outer call succeeded, but the inner record would be FAILED/);
+  });
+
+  it("accepts a successful outer call only when the inner record would be COMPLETED", () => {
+    const note = explainSubmissionSimulation(
+      { status: "0x1", returnData: `0x${"00".repeat(32)}`, gasUsed: "0x3e8", logs: [innerLog(5)] },
+      limit,
+    );
+    expect(note.ok).toBe(true);
+    expect(note.detail).toMatch(/inner record would be COMPLETED/);
+  });
+});
+
+describe("owner and broadcaster stay the on-chain roles", () => {
+  const governed = baseSnapshot({ recorder: governedRecorder() });
+  const ownerConn = { isConnected: true, address: OWNER, chainId: sepolia.id };
+  const broadcasterConn = { isConnected: true, address: BROADCASTER, chainId: sepolia.id };
+
+  it("connecting the owner enables step 2 and not step 3", () => {
+    const prepared = makePrepared(intentFor("guard-config", recorder0), BigInt(0), NOW_MS / 1000);
+    const sign = evaluateStep("guard-sign", ctxOf({ snapshot: governed, prepared: { "guard-config": prepared }, connection: ownerConn }));
+    expect(sign.ready).toBe(true);
+    expect(sign.checks.find((c) => c.id === "wallet-actor")?.ok).toBe(true);
+
+    const submit = evaluateStep("guard-submit", ctxOf({ snapshot: governed, connection: ownerConn }));
+    expect(submit.ready).toBe(false);
+    expect(submit.checks.find((c) => c.id === "wallet-actor")?.ok).toBe(false);
+  });
+
+  it("connecting the broadcaster enables step 3 only when a valid owner signature exists", async () => {
+    const unsigned = evaluateStep("guard-submit", ctxOf({ snapshot: governed, connection: broadcasterConn }));
+    expect(unsigned.ready).toBe(false);
+    expect(unsigned.checks.find((c) => c.id === "signature-present")?.ok).toBe(false);
+
+    const signed = await signedFor("guard-config", recorder0);
+    const plan: SubmitPlan = {
+      txKey: txKey(signed.tx),
+      gas: signed.tx.gas,
+      estimate: null,
+      maxFeePerGas: BigInt(10) * GWEI,
+      simulation: { ok: true, detail: "would complete" },
+      builtAt: NOW_MS,
+    };
+    const ready = evaluateStep("guard-submit", ctxOf({
+      snapshot: governed,
+      connection: broadcasterConn,
+      signed: { "guard-config": signed },
+      submitPlans: { "guard-config": plan },
+    }));
+    expect(ready.ready).toBe(true);
+
+    const ownerHoldingSignature = evaluateStep("guard-submit", ctxOf({
+      snapshot: governed,
+      connection: ownerConn,
+      signed: { "guard-config": signed },
+      submitPlans: { "guard-config": plan },
+    }));
+    expect(ownerHoldingSignature.ready).toBe(false);
+    expect(ownerHoldingSignature.checks.find((c) => c.id === "wallet-actor")?.ok).toBe(false);
+  });
+
+  it("switching owner to broadcaster does not change the configured owner", () => {
+    const snapshot = baseSnapshot();
+    const before = configuredRoles(snapshot, ownerConn);
+    const after = configuredRoles(snapshot, broadcasterConn);
+    expect(before.owner).toBe(OWNER);
+    expect(after.owner).toBe(OWNER);
+    expect(after).toEqual(before);
+    expect(approvedChainActor(snapshot, "owner")).toBe(OWNER);
+  });
+
+  it("switching broadcaster to owner does not change the configured broadcaster", () => {
+    const snapshot = baseSnapshot();
+    const before = configuredRoles(snapshot, broadcasterConn);
+    const after = configuredRoles(snapshot, ownerConn);
+    expect(before.broadcaster).toBe(BROADCASTER);
+    expect(after.broadcaster).toBe(BROADCASTER);
+    expect(after).toEqual(before);
+    expect(approvedChainActor(snapshot, "broadcaster")).toBe(BROADCASTER);
+  });
+
+  it("a reload does not replace configured roles with the connected address", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      journalKey(ACCOUNT),
+      JSON.stringify({ version: 1, account: ACCOUNT, owner: BROADCASTER, broadcaster: OWNER, entries: {} }),
+    );
+    const journal = loadJournal(storage, ACCOUNT);
+    expect(journal).toEqual(emptyJournal(ACCOUNT));
+    expect(JSON.stringify(journal)).not.toContain(BROADCASTER);
+
+    const roles = configuredRoles(baseSnapshot(), { isConnected: true, address: BROADCASTER, chainId: sepolia.id });
+    expect(roles).toEqual({ owner: OWNER, broadcaster: BROADCASTER });
+    expect(approvedChainActor(baseSnapshot({ owner: BROADCASTER }), "owner")).toBeNull();
+    expect(approvedChainActor(null, "broadcaster")).toBeNull();
+  });
+
+  it("a chain refresh keeps the on-chain roles while the connected wallet changes", async () => {
+    const w = makeWorld();
+    const c = new FlowController();
+    w.connect("owner");
+    await c.refresh(w.deps);
+    expect(configuredRoles(c.getView().snapshot, w.conn)).toEqual({ owner: OWNER, broadcaster: BROADCASTER });
+
+    w.connect("broadcaster");
+    await c.refresh(w.deps);
+    expect(c.getView().snapshot?.owner).toBe(OWNER);
+    expect(c.getView().snapshot?.broadcasters).toEqual([BROADCASTER]);
+    expect(configuredRoles(c.getView().snapshot, w.conn).owner).toBe(OWNER);
+
+    w.connect("owner");
+    await c.refresh(w.deps);
+    expect(configuredRoles(c.getView().snapshot, w.conn).broadcaster).toBe(BROADCASTER);
+  });
+
+  it("a wrong wallet stays blocked for both signing and submission", () => {
+    const prepared = makePrepared(intentFor("guard-config", recorder0), BigInt(0), NOW_MS / 1000);
+    const stranger = { isConnected: true, address: OTHER, chainId: sepolia.id };
+    const sign = evaluateStep("guard-sign", ctxOf({ snapshot: governed, prepared: { "guard-config": prepared }, connection: stranger }));
+    expect(sign.ready).toBe(false);
+    expect(sign.checks.find((c) => c.id === "wallet-actor")?.ok).toBe(false);
+    const submit = evaluateStep("guard-submit", ctxOf({ snapshot: governed, connection: stranger }));
+    expect(submit.ready).toBe(false);
+    expect(submit.checks.find((c) => c.id === "wallet-actor")?.ok).toBe(false);
+  });
+
+  it("account creation and prediction stay separate from the governed account roles", () => {
+    const root = process.cwd();
+    for (const file of ["components/bloxchain/account-predictor.tsx", "components/bloxchain/account-creation-preflight.tsx"]) {
+      const source = readFileSync(join(root, file), "utf8");
+      expect(source).not.toMatch(/APPROVED_FLOW|flowController|configuredRoles/);
+      expect(source).toMatch(/new account/i);
+    }
   });
 });
 

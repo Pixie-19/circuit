@@ -24,6 +24,7 @@ import type {
   DeployPlan,
   SchemaState,
   SignedStep,
+  SimulationNote,
   SubmitPlan,
 } from "./flow-state";
 import type { ReceiptSummary, RecorderReads } from "./flow-verify";
@@ -36,7 +37,7 @@ import {
   RECORDER_OPERATION_TYPE,
   RECORDER_SELECTOR,
   RECORDER_SUPPORTED_BITMAP,
-  errorNameOf,
+  nameCustomError,
 } from "./governed-flow";
 import { hashProposal, type ActionProposal } from "./proposal";
 
@@ -45,8 +46,9 @@ import { hashProposal, type ActionProposal } from "./proposal";
  * eth_estimateGas, an eth_simulateV1 or a receipt lookup. No wallet is reachable
  * from this file and nothing here broadcasts.
  *
- * Role-gated views are read with the owner as the eth_call `from` (not a
- * signature), exactly as the Governance Inspector does.
+ * Role-gated views are read with the approved owner as the eth_call `from` (not a
+ * signature, and not the connected wallet), exactly as the Governance Inspector does.
+ * `owner()` and `getBroadcasters()` are the only source of the configured roles.
  */
 
 const accountAbi = ABIS.BasicAccount as unknown as Abi;
@@ -253,6 +255,101 @@ export async function planDeploy(client: PublicClient, snapshot: ChainSnapshot, 
  * Bloxchain record would COMPLETE. An outer success with an inner FAILED is the
  * trap this guards against.
  */
+type RawSimLog = { address?: string; topics?: readonly string[]; data?: string };
+
+/** One call from an `eth_simulateV1` response, before viem folds `error.data` into `returnData`. */
+export type RawSimCall = {
+  status?: string;
+  returnData?: string | null;
+  gasUsed?: string | bigint | null;
+  logs?: readonly RawSimLog[] | null;
+  error?: { data?: string | null; message?: string } | null;
+};
+
+const emptyBytes = (value: string | null | undefined) => value == null || value === "0x" || value === "0X";
+
+function asHex(value: string | null | undefined): Hex | null {
+  if (value == null) return null;
+  return value as Hex;
+}
+
+function parseGas(value: string | bigint | null | undefined): bigint | null {
+  if (typeof value === "bigint") return value;
+  if (typeof value !== "string" || !/^(0x[0-9a-fA-F]+|\d+)$/.test(value)) return null;
+  return BigInt(value);
+}
+
+function gasClause(used: bigint | null, limit: bigint): string {
+  if (used === null) return "";
+  const measured = ` Gas used ${used.toString()} of the supplied limit ${limit.toString()}.`;
+  if (used >= limit) return `${measured} Out of gas is a possible explanation, not a proven cause.`;
+  return measured;
+}
+
+/**
+ * Turns one raw `eth_simulateV1` call into the note the submission gate reads.
+ * `ok` is true only when the outer call succeeds and the single inner record is COMPLETED.
+ * Empty revert bytes stay undiagnosed. A gas figure that meets the limit is only a possible cause.
+ */
+export function explainSubmissionSimulation(call: RawSimCall | undefined, gasLimit: bigint): SimulationNote {
+  if (!call) {
+    return {
+      ok: false,
+      detail: "The simulation returned no call. The failure is undiagnosed.",
+      gasUsed: null,
+      returnData: null,
+      errorData: null,
+    };
+  }
+
+  const returnData = asHex(call.returnData);
+  const errorData = asHex(call.error?.data);
+  const gasUsed = parseGas(call.gasUsed);
+  const status = (call.status ?? "").toLowerCase();
+  const outerOk = status === "0x1" || status === "success";
+  const outerFailed = status === "0x0" || status === "failure";
+  const gas = gasClause(gasUsed, gasLimit);
+  const base = { gasUsed, returnData, errorData };
+
+  if (!outerOk && !outerFailed) {
+    return { ...base, ok: false, detail: `The simulation status is missing. The failure is undiagnosed.${gas}` };
+  }
+
+  if (outerFailed) {
+    const bytes = !emptyBytes(errorData) ? errorData : !emptyBytes(returnData) ? returnData : null;
+    const named = nameCustomError(bytes);
+    const reason = named
+      ? `Outer call reverted: ${named}.`
+      : bytes
+        ? `Outer call reverted with undecoded revert data ${bytes}.`
+        : "Outer call reverted with no revert data. The failure is undiagnosed.";
+    return { ...base, ok: false, detail: `${reason}${gas}` };
+  }
+
+  const logs = (call.logs ?? []).flatMap((log) => {
+    if (!log.address || !log.data || !log.topics) return [];
+    return [{ address: log.address, data: log.data as Hex, topics: log.topics as readonly Hex[] }];
+  });
+  const outcomes = readInnerOutcomes({ logs }, { address: APPROVED_FLOW.account });
+  const only = outcomes.length === 1 ? outcomes[0] : undefined;
+  if (only?.statusName === "COMPLETED") {
+    return { ...base, ok: true, detail: `The outer call succeeded and the inner record would be COMPLETED.${gas}` };
+  }
+  if (only) {
+    const failure = only.failure ? `: ${only.failure.message}` : "";
+    return {
+      ...base,
+      ok: false,
+      detail: `The outer call succeeded, but the inner record would be ${only.statusName}${failure}.${gas}`,
+    };
+  }
+  return {
+    ...base,
+    ok: false,
+    detail: `The outer call succeeded, but the inner outcome is undiagnosed: the simulation produced ${outcomes.length} final records, expected exactly 1.${gas}`,
+  };
+}
+
 export async function planSubmit(client: PublicClient, signed: SignedStep, now: number): Promise<SubmitPlan> {
   const { tx } = signed;
   const fee = await maxFee(client);
@@ -266,33 +363,40 @@ export async function planSubmit(client: PublicClient, signed: SignedStep, now: 
 
   let simulation: SubmitPlan["simulation"];
   try {
-    const sim = await client.simulateBlocks({
-      blocks: [{ calls: [{ account: tx.account, to: tx.to, data: tx.data, gas: tx.gas }] as never }],
-    });
-    const call = sim[0].calls[0] as unknown as {
-      status: "success" | "failure";
-      data?: Hex;
-      error?: unknown;
-      gasUsed?: bigint;
-      logs?: ReadonlyArray<{ address: Address; topics: readonly Hex[]; data: Hex }>;
-    };
-    if (call.status !== "success") {
-      simulation = { ok: false, detail: `The submission would revert: ${errorNameOf(call)}.` };
+    if (!tx.to) {
+      simulation = explainSubmissionSimulation(undefined, tx.gas);
     } else {
-      const outcomes = readInnerOutcomes({ logs: (call.logs ?? []) as never }, { address: APPROVED_FLOW.account });
-      const only = outcomes.length === 1 ? outcomes[0] : undefined;
-      simulation =
-        only?.statusName === "COMPLETED"
-          ? { ok: true, detail: `Simulated: the account would record COMPLETED (gas used ${call.gasUsed ?? "?"} of ${tx.gas}).` }
-          : {
-              ok: false,
-              detail: only
-                ? `The outer call would succeed but the inner record would be ${only.statusName}${only.failure ? `: ${only.failure.message}` : ""}.`
-                : `The simulation produced ${outcomes.length} final records, expected exactly 1.`,
-            };
+      const raw = (await client.request({
+        method: "eth_simulateV1",
+        params: [
+          {
+            blockStateCalls: [
+              {
+                calls: [
+                  {
+                    from: tx.account,
+                    to: tx.to,
+                    data: tx.data,
+                    value: `0x${tx.value.toString(16)}`,
+                    gas: `0x${tx.gas.toString(16)}`,
+                  },
+                ],
+              },
+            ],
+          },
+          "latest",
+        ],
+      } as never)) as ReadonlyArray<{ calls?: readonly RawSimCall[] }>;
+      simulation = explainSubmissionSimulation(raw[0]?.calls?.[0], tx.gas);
     }
   } catch (error) {
-    simulation = { ok: false, detail: `Simulation failed: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}` };
+    simulation = {
+      ok: false,
+      detail: `The simulation request failed before a result was returned. The failure is undiagnosed. ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+      gasUsed: null,
+      returnData: null,
+      errorData: null,
+    };
   }
 
   return { txKey: txKey(tx), gas: tx.gas, estimate, maxFeePerGas: fee, simulation, builtAt: now };

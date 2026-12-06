@@ -436,11 +436,13 @@ export function AccountCreationPreflight() {
           Account creation preflight
         </h2>
         <p className="mt-1 text-sm text-gray-400">
-          Read-only. Checks your proposed account against the official factory.{" "}
+          Read-only. Checks a proposed new account against the official factory.{" "}
           <span className="text-gray-300">
             The preflight itself never requests a signature or sends a
             transaction. Account creation is a separate, explicit step that only
-            appears after a passed preflight and a dry-run simulation.
+            appears after a passed preflight and a dry-run simulation. These
+            fields do not change the governed account already on Sepolia.
+            Switching the connected wallet changes only the proposed owner below.
           </span>
         </p>
       </div>
@@ -448,8 +450,8 @@ export function AccountCreationPreflight() {
       {/* Owner */}
       <FormField
         id="owner"
-        label="Owner (your connected wallet)"
-        purpose="Holds the account's OWNER role. Fixed to your connected wallet because the factory reverts unless the sender is the owner."
+        label="Proposed owner for a new account (connected wallet)"
+        purpose="The factory reverts unless the sender of a new mint is that account's initial owner, so this field follows the connected wallet. It is not the governed account's on-chain owner, and switching Phantom accounts does not change that owner or its broadcaster."
         error={errorFor("initialOwner")}
       >
         {owner ? (

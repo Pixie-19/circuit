@@ -15,6 +15,7 @@ import {
   STEP_ORDER,
   STEP_STATUS_LABEL,
   STEP_TITLES,
+  configuredRoles,
   evaluateStep,
   maxUpfront,
   reasonLine,
@@ -38,6 +39,7 @@ import {
   padDeployEstimate,
   same,
   submitGasLimit,
+  signReview,
   txKey,
   typedDataJson,
 } from "@/lib/circuit/flow-tx";
@@ -53,8 +55,13 @@ import { evaluateProposal } from "@/lib/circuit/risk-policy";
 
 const fmt = (n: bigint | number) => n.toLocaleString("en-US");
 const eth = (wei: bigint) => `${formatEther(wei)} ETH`;
-const roleOf = (address: string | undefined) =>
-  !address ? "none" : same(address, APPROVED_FLOW.owner) ? "owner" : same(address, APPROVED_FLOW.broadcaster) ? "broadcaster" : "unknown wallet";
+const roleOf = (address: string | undefined, roles: ReturnType<typeof configuredRoles>) => {
+  if (!address) return "none";
+  if (!roles.owner && !roles.broadcaster) return "chain roles not read";
+  if (roles.owner && same(address, roles.owner)) return "on-chain owner";
+  if (roles.broadcaster && same(address, roles.broadcaster)) return "on-chain broadcaster";
+  return "neither on-chain role";
+};
 
 const REFRESH_INTERVAL_MS = 30_000;
 
@@ -136,7 +143,11 @@ export function GovernedDemoPanel() {
         : { isConnected: false, address: undefined, chainId: undefined },
     [walletRead, connection.isConnected, connection.address, connection.chainId],
   );
-  const ctx = useMemo(() => buildContext(view, conn, now, { walletChecked: walletRead }), [view, conn, now, walletRead]);
+  const activeStep = view.busy ? (STEP_ORDER.find((id) => view.runs[id]?.status === "working") ?? null) : null;
+  const ctx = useMemo(
+    () => buildContext(view, conn, now, { walletChecked: walletRead, activeStep }),
+    [view, conn, now, walletRead, activeStep],
+  );
   const evaluations = useMemo(
     () => Object.fromEntries(STEP_ORDER.map((id) => [id, evaluateStep(id, ctx)])) as Record<StepId, StepEvaluation>,
     [ctx],
@@ -161,6 +172,8 @@ export function GovernedDemoPanel() {
   const proposal = DEMO_PROPOSAL;
   const evaluation = useMemo(() => evaluateProposal(proposal), [proposal]);
   const snap = view.snapshot;
+  const roles = configuredRoles(snap, conn);
+  const connectedRole = roleOf(conn.address, roles);
 
   return (
     <section className="space-y-4 rounded-xl border border-yellow-500/40 bg-gray-950 p-5">
@@ -182,8 +195,9 @@ export function GovernedDemoPanel() {
             <>
               <AddressValue address={conn.address ?? "(none)"} />
               <p className="text-xs text-gray-400">
-                Role: <Badge tone={roleOf(conn.address) === "unknown wallet" || roleOf(conn.address) === "none" ? "warn" : "neutral"}>{roleOf(conn.address)}</Badge>{" "}
-                on chain {conn.chainId ?? "none"}
+                Compared with the on-chain roles:{" "}
+                <Badge tone={connectedRole === "neither on-chain role" || connectedRole === "none" || connectedRole === "chain roles not read" ? "warn" : "neutral"}>{connectedRole}</Badge>{" "}
+                on chain {conn.chainId ?? "none"}. Switching accounts changes only this wallet.
               </p>
             </>
           ) : (
@@ -196,19 +210,19 @@ export function GovernedDemoPanel() {
           ) : nextStep ? (
             <p className="text-sm text-white">
               {STEP_TITLES[nextStep]}: <strong>{STEP_ACTOR[nextStep]}</strong>
-              {STEP_ACTOR[nextStep] === "owner" && ` (${APPROVED_FLOW.owner})`}
-              {STEP_ACTOR[nextStep] === "broadcaster" && ` (${APPROVED_FLOW.broadcaster})`}
+              {STEP_ACTOR[nextStep] === "owner" && (roles.owner ? ` (${roles.owner})` : " (on-chain owner not read yet)")}
+              {STEP_ACTOR[nextStep] === "broadcaster" && (roles.broadcaster ? ` (${roles.broadcaster})` : " (on-chain broadcaster not read yet)")}
             </p>
           ) : (
             <p className="text-sm text-green-400">All steps complete.</p>
           )}
         </Row>
-        <Row label="Owner (signs, deploys)">
-          <AddressValue address={APPROVED_FLOW.owner} />
+        <Row label="Configured owner (on-chain OWNER role)">
+          {roles.owner ? <AddressValue address={roles.owner} /> : <p className="text-sm text-gray-400">Not read from the account yet.</p>}
           <p className="font-mono text-xs text-gray-400">{snap ? eth(snap.ownerBalance) : "balance not read yet"}</p>
         </Row>
-        <Row label="Broadcaster (submits; pays gas for steps 3, 5, 7)">
-          <AddressValue address={APPROVED_FLOW.broadcaster} />
+        <Row label="Configured broadcaster (on-chain BROADCASTER role)">
+          {roles.broadcaster ? <AddressValue address={roles.broadcaster} /> : <p className="text-sm text-gray-400">Not read from the account yet.</p>}
           <p className="font-mono text-xs text-gray-400">{snap ? eth(snap.broadcasterBalance) : "balance not read yet"}</p>
           <MaxFees view={view} />
         </Row>
@@ -649,23 +663,67 @@ function StepDetails({
   if (id.endsWith("-sign")) {
     const step = prepared;
     if (!step) return <p className="text-xs text-gray-500">Payload not available yet (earlier steps incomplete).</p>;
-    const deadline = Number(step.unsigned.params.deadline);
+    const review = signReview(step);
+    const deadline = Number(review.deadline);
     return (
       <div className="space-y-2">
+        <Row label="Domain">
+          <span className="font-mono text-xs">
+            {review.domainName} / version {review.domainVersion} / chain {review.domainChainId}
+          </span>
+          <p className="text-xs text-gray-500">verifying contract</p>
+          <AddressValue address={review.verifyingContract} />
+        </Row>
+        <Row label="Primary type">
+          <Mono>{review.primaryType}</Mono>
+        </Row>
         <Row label="Typed-data digest (the EIP-712 hash the contract verifies)">
-          <Mono>{step.contractDigest}</Mono>
+          <Mono>{review.digest}</Mono>
           <p className="text-xs text-gray-500">
-            Recomputed locally: <Badge tone={step.localDigest === step.contractDigest ? "good" : "bad"}>{step.localDigest === step.contractDigest ? "identical" : "MISMATCH"}</Badge>
+            Recomputed locally: <Badge tone={review.digestsMatch ? "good" : "bad"}>{review.digestsMatch ? "identical" : "MISMATCH"}</Badge>
           </p>
         </Row>
-        <Row label="Nonce and deadline">
-          <span className="font-mono text-xs">nonce {step.chainNonce.toString()}; deadline {new Date(deadline * 1000).toISOString()} ({Math.max(0, deadline - Math.floor(ctx.now / 1000))}s left)</span>
+        <Row label="Nonce">
+          <span className="font-mono text-xs">{review.nonce.toString()}</span>
+        </Row>
+        <Row label="Deadline">
+          <span className="font-mono text-xs">
+            {deadline} ({new Date(deadline * 1000).toISOString()}, {Math.max(0, deadline - Math.floor(ctx.now / 1000))}s left)
+          </span>
+        </Row>
+        <Row label="Max gas price">
+          <span className="font-mono text-xs">{review.maxGasPrice.toString()}</span>
+        </Row>
+        <Row label="Signer">
+          <AddressValue address={review.signer} />
+        </Row>
+        <Row label="Message chain id">
+          <span className="font-mono text-xs">{review.messageChainId.toString()}</span>
+        </Row>
+        <Row label="Action">
+          <span className="font-mono text-xs">
+            {review.action}
+            {review.action === 3 ? " SIGN_META_REQUEST_AND_APPROVE" : ""}
+          </span>
+        </Row>
+        <Row label="Handler">
+          <AddressValue address={review.handlerContract} />
+          <span className="font-mono text-xs">{review.handlerSelector}</span>
+        </Row>
+        <Row label="Meta-transaction target">
+          <AddressValue address={review.target} />
+        </Row>
+        <Row label="ActionRecorder in this payload">
+          {review.recorder ? <AddressValue address={review.recorder} /> : <span className="text-sm text-gray-400">none</span>}
+          <p className="text-xs text-gray-500">
+            {review.recorderBound ? "The execution params contain this recorder." : "The execution params do not contain this recorder."}
+          </p>
         </Row>
         <Row label="Summary">
           <ul className="list-disc pl-4 text-xs text-gray-300">{step.intent.summary.map((s) => <li key={s}>{s}</li>)}</ul>
         </Row>
         <details>
-          <summary className="cursor-pointer text-xs text-gray-400">Exact typed-data payload (domain, types, message)</summary>
+          <summary className="cursor-pointer text-xs text-gray-400">Full typed-data JSON</summary>
           <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-black/40 p-2 font-mono text-xs text-gray-300">{typedDataJson(step)}</pre>
         </details>
       </div>

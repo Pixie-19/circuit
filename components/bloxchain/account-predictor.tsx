@@ -60,12 +60,15 @@ export function AccountPredictor() {
           Predict account address
         </h2>
         <p className="mt-1 text-sm text-gray-400">
-          Read-only. Asks the official BasicFactory where an account for your
-          wallet would be deployed. Nothing is deployed or signed.
+          Read-only. Asks the official BasicFactory where a new account for the
+          connected wallet would be deployed. Nothing is deployed or signed. This
+          proposal is separate from the governed account already on Sepolia:
+          switching wallets changes only the prediction, not that account&apos;s
+          owner or broadcaster.
         </p>
       </div>
 
-      <Row label="Initial owner (connected wallet)">
+      <Row label="Proposed initial owner for a new account (connected wallet)">
         {owner ? (
           <AddressValue address={owner} />
         ) : (

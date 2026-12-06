@@ -273,7 +273,16 @@ export function isUnresolved(entry: JournalEntry | undefined): entry is JournalE
 /*  Plans and signed steps                                                    */
 /* -------------------------------------------------------------------------- */
 
-export type SimulationNote = { ok: boolean; detail: string };
+export type SimulationNote = {
+  ok: boolean;
+  detail: string;
+  /** Gas the outer call used, when `eth_simulateV1` reported it. */
+  gasUsed?: bigint | null;
+  /** The call's `returnData`, kept even when it is empty `0x`. */
+  returnData?: Hex | null;
+  /** The call's `error.data`, kept separate from `returnData`. */
+  errorData?: Hex | null;
+};
 
 export type DeployPlan = {
   predicted: Address;
@@ -332,8 +341,14 @@ export type FlowContext = {
   deployPlan: DeployPlan | null;
   submitPlans: Partial<Record<StepKind, SubmitPlan>>;
   verification: OutcomeReport | null;
-  /** True while any wallet action or receipt wait is in progress. */
+  /** True while any wallet action, receipt wait, or refresh is in progress. */
   busy: boolean;
+  /**
+   * The step that owns `busy`, when one does. A refresh holds `busy` with no
+   * owner. The owning step's "no other action" check passes; every other step
+   * stays blocked. Omitted means the lock, if any, belongs to no step.
+   */
+  activeStep?: StepId | null;
   /** Milliseconds since epoch. 0 means "no clock", which every freshness check treats as stale. */
   now: number;
   /**
@@ -454,9 +469,52 @@ export function doneSteps(ctx: FlowContext): Record<StepId, boolean> {
   };
 }
 
-function actorAddress(actor: Actor): Address | null {
-  if (actor === "owner") return APPROVED_FLOW.owner;
-  if (actor === "broadcaster") return APPROVED_FLOW.broadcaster;
+/** True when `busy` is held by a refresh or by a step other than this one. */
+function anotherAction(id: StepId, ctx: FlowContext): boolean {
+  return ctx.busy && ctx.activeStep !== id;
+}
+
+function ownLockDetail(id: StepId, ctx: FlowContext): string {
+  return ctx.busy && ctx.activeStep === id ? "This step is the action in progress." : "Idle.";
+}
+
+/**
+ * Owner and broadcaster of the deployed account.
+ *
+ * Both come from the chain snapshot (`owner()` and the single `getBroadcasters()`
+ * entry). `connection` is accepted so a caller can pass the live wallet and a test
+ * can prove it is ignored: the connected address is never copied into either role.
+ */
+export type ConfiguredRoles = {
+  owner: Address | null;
+  broadcaster: Address | null;
+};
+
+export function configuredRoles(
+  snapshot: ChainSnapshot | null | undefined,
+  connection?: ConnectionSnapshot,
+): ConfiguredRoles {
+  const owner = snapshot?.owner ?? null;
+  const broadcaster = snapshot?.broadcasters.length === 1 ? snapshot.broadcasters[0] : null;
+  const connected = connection?.address;
+  // Every branch returns the chain roles. Matching the connected wallet does not elect it.
+  if (connected && owner && same(connected, owner)) return { owner, broadcaster };
+  if (connected && broadcaster && same(connected, broadcaster)) return { owner, broadcaster };
+  return { owner, broadcaster };
+}
+
+/**
+ * The address a step must be sent from: the on-chain role, and only when that role
+ * is the approved one. A missing read or a chain/approval mismatch returns null
+ * rather than the connected wallet.
+ */
+export function approvedChainActor(
+  snapshot: ChainSnapshot | null | undefined,
+  actor: "owner" | "broadcaster",
+): Address | null {
+  const roles = configuredRoles(snapshot);
+  if (actor === "owner" && roles.owner && same(roles.owner, APPROVED_FLOW.owner)) return roles.owner;
+  if (actor === "broadcaster" && roles.broadcaster && same(roles.broadcaster, APPROVED_FLOW.broadcaster)) return roles.broadcaster;
   return null;
 }
 
@@ -548,14 +606,14 @@ export function evaluateStep(id: StepId, ctx: FlowContext): StepEvaluation {
       unread ? WAITING_FOR_READ : "Nothing has been submitted for the execution step yet.",
       unread ? "not-checked" : "blocked",
     );
-    add("not-busy", "No action is running", !ctx.busy, "Idle.", "Another action is in progress.");
+    add("not-busy", "No other action is running", !anotherAction(id, ctx), ownLockDetail(id, ctx), "Another action is in progress.");
     const ok = checks.every((c) => c.ok);
     return { ...finish(ok && !done[id]), pending: false };
   }
 
   /* ---- wallet requirement ---- */
   const actor = STEP_ACTOR[id];
-  const required = actorAddress(actor);
+  const required = actor === "owner" || actor === "broadcaster" ? approvedChainActor(snap, actor) : null;
   const connected = walletRead && ctx.connection.isConnected && !!ctx.connection.address;
   add(
     "wallet-connected",
@@ -579,13 +637,17 @@ export function evaluateStep(id: StepId, ctx: FlowContext): StepEvaluation {
   );
   add(
     "wallet-actor",
-    `Connected wallet is the ${actor} (${required ? short(required) : ""})`,
+    `Connected wallet is the on-chain ${actor} (${required ? short(required) : ""})`,
     walletRead && !!required && !!ctx.connection.address && same(ctx.connection.address, required),
-    `The connected wallet is the ${actor}.`,
-    walletRead
-      ? `This step needs the ${actor} wallet ${required}. ${connected ? `The connected wallet is ${ctx.connection.address}.` : "No wallet is connected."} Switch accounts in the wallet; this app will not switch for you and never falls back to another wallet.`
-      : WAITING_FOR_WALLET,
-    walletRead ? "blocked" : "not-checked",
+    `The connected wallet is the on-chain ${actor}.`,
+    !walletRead
+      ? WAITING_FOR_WALLET
+      : !snap
+        ? "The on-chain role has not been read yet, so the connected wallet is not treated as the owner or the broadcaster."
+        : !required
+          ? `The account's on-chain ${actor} is not the approved ${actor}. The connected wallet is not used in its place.`
+          : `This step needs the on-chain ${actor} ${required}. ${connected ? `The connected wallet is ${ctx.connection.address}.` : "No wallet is connected."} Switch accounts in the wallet; this app will not switch for you and never falls back to another wallet.`,
+    walletRead && snap ? "blocked" : "not-checked",
   );
 
   /* ---- ordering, duplicates ---- */
@@ -616,7 +678,7 @@ export function evaluateStep(id: StepId, ctx: FlowContext): StepEvaluation {
       : `A transaction (${journalEntry?.hash}) was already submitted and has no final answer. Wait for it, or check Sepolia Etherscan. Submitting again could duplicate it.`,
     unread ? "not-checked" : "blocked",
   );
-  add("not-busy", "No other action is running", !ctx.busy, "Idle.", "Another action is in progress.");
+  add("not-busy", "No other action is running", !anotherAction(id, ctx), ownLockDetail(id, ctx), "Another action is in progress.");
 
   /* ---- step-specific ---- */
   if (id === "deploy") {

@@ -324,6 +324,61 @@ export async function verifySubmitTx(tx: LockedTx, step: PreparedStep): Promise<
   return problems;
 }
 
+/** The fields the owner must see before Step 2 asks the wallet to sign. */
+export type SignReview = {
+  domainName: string;
+  domainVersion: string;
+  domainChainId: number;
+  verifyingContract: Address;
+  primaryType: string;
+  digest: Hex;
+  localDigest: Hex;
+  digestsMatch: boolean;
+  nonce: bigint;
+  deadline: bigint;
+  maxGasPrice: bigint;
+  signer: Address;
+  messageChainId: bigint;
+  action: number;
+  handlerContract: Address;
+  handlerSelector: Hex;
+  target: Address;
+  recorder: Address | null;
+  /** True when the guard or execute params contain the recorder address. */
+  recorderBound: boolean;
+};
+
+/** Reads the prepared payload. Does not sign, encode a submission, or contact a wallet. */
+export function signReview(step: PreparedStep): SignReview {
+  const domain = step.typedData.domain;
+  const params = step.unsigned.params;
+  const recorder = step.intent.recorder ?? null;
+  const recorderBound = recorder
+    ? step.intent.executionParams.toLowerCase().includes(recorder.slice(2).toLowerCase())
+    : false;
+  return {
+    domainName: domain.name,
+    domainVersion: String(domain.version),
+    domainChainId: Number(domain.chainId),
+    verifyingContract: domain.verifyingContract as Address,
+    primaryType: step.typedData.primaryType,
+    digest: step.contractDigest,
+    localDigest: step.localDigest,
+    digestsMatch: step.localDigest === step.contractDigest,
+    nonce: step.chainNonce,
+    deadline: params.deadline,
+    maxGasPrice: params.maxGasPrice,
+    signer: params.signer,
+    messageChainId: params.chainId,
+    action: Number(params.action),
+    handlerContract: params.handlerContract,
+    handlerSelector: params.handlerSelector,
+    target: step.unsigned.txRecord.params.target,
+    recorder,
+    recorderBound,
+  };
+}
+
 /** JSON of the typed data exactly as it is shown to the user (bigints as decimal strings). */
 export function typedDataJson(step: PreparedStep): string {
   return JSON.stringify(

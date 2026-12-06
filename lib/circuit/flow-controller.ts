@@ -23,6 +23,7 @@ import {
   SIGN_STEP,
   SUBMIT_STEP,
   TX_STEPS,
+  approvedChainActor,
   doneSteps,
   emptyJournal,
   evaluateStep,
@@ -146,7 +147,7 @@ export function buildContext(
   view: FlowView,
   connection: ConnectionSnapshot,
   now: number,
-  extra: Pick<FlowContext, "walletChecked" | "outerGas"> = {},
+  extra: Pick<FlowContext, "walletChecked" | "outerGas" | "activeStep"> = {},
 ): FlowContext {
   return {
     ...extra,
@@ -282,7 +283,9 @@ export class FlowController {
     const now = deps.now();
     const nowSec = Math.floor(now / 1000);
     const base: FlowView = { ...this.view, snapshot, snapshotAt: now, journal, reports };
-    const ctx = buildContext(base, deps.getConnection(), now);
+    // Refresh decides what is done from the chain snapshot. The connected wallet is
+    // not an input, so switching accounts cannot rewrite the owner or broadcaster.
+    const ctx = buildContext(base, { isConnected: false, address: undefined, chainId: undefined }, now);
     const done = doneSteps(ctx);
 
     // Deployment plan: the address is recomputed from the owner's current pending nonce every time.
@@ -477,7 +480,9 @@ export class FlowController {
       if (nonce.pending !== plan.ownerNonce || nonce.latest !== nonce.pending) {
         throw new SubmissionBlockedError("not-ready", `The owner's nonce moved (now latest ${nonce.latest}, pending ${nonce.pending}; plan used ${plan.ownerNonce}). The recorder address would differ. Refresh and review again.`);
       }
-      this.requireWallet(deps, APPROVED_FLOW.owner, "owner");
+      const owner = approvedChainActor(this.view.snapshot, "owner");
+      if (!owner) throw new SubmissionBlockedError("not-ready", "The on-chain owner is not the approved owner. Nothing was requested.");
+      this.requireWallet(deps, owner, "owner");
 
       this.writeJournal(deps, (j) => ({ ...j, deployPredicted: plan.predicted }));
       this.setRun("deploy", { status: "working", phase: "Waiting for the wallet. Confirm or reject in the wallet." });
@@ -511,10 +516,12 @@ export class FlowController {
       }
       const problems = verifyPreparedStep(prepared, Math.floor(deps.now() / 1000));
       if (problems.length > 0) throw new SubmissionBlockedError("not-ready", problems.join(" "));
-      this.requireWallet(deps, APPROVED_FLOW.owner, "owner");
+      const owner = approvedChainActor(this.view.snapshot, "owner");
+      if (!owner) throw new SubmissionBlockedError("not-ready", "The on-chain owner is not the approved owner. Nothing was requested.");
+      this.requireWallet(deps, owner, "owner");
 
       this.setRun(SIGN_STEP[kind], { status: "working", phase: "Waiting for the wallet signature. Review it in the wallet; rejecting is safe." });
-      const signature = await deps.signTypedData({ account: APPROVED_FLOW.owner, typedData: prepared.typedData });
+      const signature = await deps.signTypedData({ account: owner, typedData: prepared.typedData });
 
       // The wallet must have signed exactly this digest: the signature has to recover to the owner over it.
       const tx = await buildSubmitTx(prepared, signature);
@@ -551,7 +558,9 @@ export class FlowController {
       }
       const problems = await verifySubmitTx(signed.tx, signed.prepared);
       if (problems.length > 0) throw new SubmissionBlockedError("not-ready", problems.join(" "));
-      this.requireWallet(deps, APPROVED_FLOW.broadcaster, "broadcaster");
+      const broadcaster = approvedChainActor(this.view.snapshot, "broadcaster");
+      if (!broadcaster) throw new SubmissionBlockedError("not-ready", "The on-chain broadcaster is not the approved broadcaster. Nothing was requested.");
+      this.requireWallet(deps, broadcaster, "broadcaster");
 
       this.setRun(step, { status: "working", phase: "Waiting for the wallet. Confirm or reject in the wallet." });
       reachedWallet();
