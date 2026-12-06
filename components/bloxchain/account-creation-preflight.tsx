@@ -52,24 +52,24 @@ function FormField({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium text-white">
+      <label htmlFor={id} className="text-sm font-medium text-[#111827]">
         {label}
       </label>
-      <p className="mb-1 text-xs text-gray-400">{purpose}</p>
+      <p className="mb-1 text-xs text-gray-600">{purpose}</p>
       {children}
-      {error && <p className="mt-1 text-sm text-red-400">{error}</p>}
+      {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
     </div>
   );
 }
 
 const INPUT =
-  "block w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 font-mono text-sm text-white";
+  "block w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-sm text-[#111827]";
 
 /** Section heading inside the results. */
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-3 rounded-lg border border-gray-800 p-4">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-300">
+    <div className="space-y-3 rounded-md border border-[#E5E7EB] p-4">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
         {title}
       </h3>
       {children}
@@ -96,16 +96,16 @@ function PreflightReport({ result }: { result: PreflightResult }) {
     <div className="space-y-4">
       {/* Verdict */}
       <div
-        className={`rounded-lg border p-4 ${
+        className={`rounded-md border p-4 ${
           result.ready
-            ? "border-green-500/30 bg-green-500/5"
-            : "border-red-500/30 bg-red-500/5"
+            ? "border-green-200 bg-green-50"
+            : "border-red-200 bg-red-50"
         }`}
       >
-        <p className={result.ready ? "text-green-400" : "text-red-400"}>
+        <p className={result.ready ? "text-green-700" : "text-red-700"}>
           {result.ready ? "All preflight checks passed." : "Preflight did not pass."}
         </p>
-        <p className="mt-1 text-xs text-gray-400">
+        <p className="mt-1 text-xs text-gray-600">
           {result.ready
             ? "This only means the inputs and the factory look consistent. No account has been created, and a predicted address is a calculation, not an account."
             : "Fix the failed checks below. Nothing has been created."}
@@ -121,9 +121,9 @@ function PreflightReport({ result }: { result: PreflightResult }) {
                 <Badge tone={CHECK_TONE[check.status]}>
                   {check.status.toUpperCase()}
                 </Badge>
-                <span className="text-sm text-white">{check.label}</span>
+                <span className="text-sm text-[#111827]">{check.label}</span>
               </div>
-              <p className="break-words pl-1 text-xs text-gray-400">{check.detail}</p>
+              <p className="break-words pl-1 text-xs text-gray-600">{check.detail}</p>
             </li>
           ))}
         </ul>
@@ -430,14 +430,14 @@ export function AccountCreationPreflight() {
   const errorCount = validation.ok ? 0 : Object.keys(validation.errors).length;
 
   return (
-    <section className="space-y-5 rounded-xl border border-gray-700 bg-gray-900 p-6">
+    <section className="space-y-5 rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111827]">
           Account creation preflight
         </h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-gray-600">
           Read-only. Checks a proposed new account against the official factory.{" "}
-          <span className="text-gray-300">
+          <span className="text-gray-700">
             The preflight itself never requests a signature or sends a
             transaction. Account creation is a separate, explicit step that only
             appears after a passed preflight and a dry-run simulation. These
@@ -455,7 +455,7 @@ export function AccountCreationPreflight() {
         error={errorFor("initialOwner")}
       >
         {owner ? (
-          <div className="rounded-lg border border-gray-700 bg-gray-950 px-3 py-2">
+          <div className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2">
             <AddressValue address={owner} />
           </div>
         ) : (
@@ -514,7 +514,7 @@ export function AccountCreationPreflight() {
           className={INPUT}
         />
         {/^\d{1,78}$/.test(timeLock) && (
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-gray-600">
             = {formatTimeLock(BigInt(timeLock))}
           </p>
         )}
@@ -541,18 +541,18 @@ export function AccountCreationPreflight() {
 
       {/* Notices that explain why a run cannot pass, shown before running. */}
       {!owner && (
-        <p className="text-sm text-yellow-400">
+        <p className="text-sm text-amber-700">
           No wallet connected. The preflight cannot pass without the owner wallet.
         </p>
       )}
       {wrongNetwork && (
-        <p className="text-sm text-yellow-400">
+        <p className="text-sm text-amber-700">
           Your wallet is on chain {connection.chainId}, not Sepolia ({sepolia.id}).
           The preflight will fail until you switch the wallet to Sepolia.
         </p>
       )}
       {attempted && errorCount > 0 && (
-        <p className="text-sm text-red-400">
+        <p className="text-sm text-red-700">
           {errorCount} field{errorCount === 1 ? "" : "s"} must be fixed before the
           preflight can run. See the messages above.
         </p>
@@ -561,21 +561,21 @@ export function AccountCreationPreflight() {
       <button
         onClick={onRun}
         disabled={query.isFetching || !owner}
-        className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+        className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
       >
         {query.isFetching ? "Running preflight..." : "Run preflight (read-only)"}
       </button>
 
       {query.isError && (
         <div className="space-y-2">
-          <p className="break-words text-sm text-red-400">
+          <p className="break-words text-sm text-red-700">
             Preflight could not complete: {errorMessage(query.error)}. No result is
             shown because an incomplete run is never reported as a pass.
           </p>
           <button
             onClick={() => query.refetch()}
             disabled={query.isFetching}
-            className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+            className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
           >
             Retry
           </button>

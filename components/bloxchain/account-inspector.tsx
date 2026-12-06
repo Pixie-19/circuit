@@ -132,7 +132,7 @@ function CloneResult({ details, wallet }: { details: CloneDetails; wallet?: stri
           <div className="space-y-1">
             <span className="font-mono text-sm">{info.version}</span>
             {!info.reported && (
-              <p className="text-xs text-yellow-400">
+              <p className="text-xs text-amber-700">
                 This account did not answer protocolVersion(); {info.version} is
                 the SDK&apos;s legacy default, not a value the account reported.
               </p>
@@ -193,17 +193,17 @@ export function AccountInspector() {
   const result = query.data;
 
   return (
-    <section className="space-y-4 rounded-xl border border-gray-700 bg-gray-900 p-6">
+    <section className="space-y-4 rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Inspect an account</h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <h2 className="text-lg font-semibold text-[#111827]">Inspect an account</h2>
+        <p className="mt-1 text-sm text-gray-600">
           Read-only. Paste an address to check whether the official BasicFactory
           minted it and to read its public state.
         </p>
       </div>
 
       <div>
-        <label htmlFor="inspect-address" className="text-sm text-gray-400">
+        <label htmlFor="inspect-address" className="text-sm text-gray-600">
           Account address
         </label>
         <input
@@ -213,10 +213,10 @@ export function AccountInspector() {
           placeholder="0x..."
           spellCheck={false}
           autoComplete="off"
-          className="mt-1 block w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 font-mono text-sm text-white"
+          className="mt-1 block w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-sm text-[#111827]"
         />
         {showInvalid && (
-          <p className="mt-1 text-sm text-red-400">
+          <p className="mt-1 text-sm text-red-700">
             Not a valid Ethereum address (40 hex characters after 0x; a
             mixed-case address must have a correct checksum).
           </p>
@@ -228,19 +228,19 @@ export function AccountInspector() {
       </p>
 
       {query.isFetching && address && (
-        <p className="text-sm text-gray-400">Reading from Sepolia...</p>
+        <p className="text-sm text-gray-600">Reading from Sepolia...</p>
       )}
 
       {/* Case E: RPC / network failure */}
       {query.isError && (
         <div className="space-y-2">
-          <p className="break-words text-sm text-red-400">
+          <p className="break-words text-sm text-red-700">
             Could not read from Sepolia: {errorMessage(query.error)}
           </p>
           <button
             onClick={() => query.refetch()}
             disabled={query.isFetching}
-            className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+            className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
           >
             Retry
           </button>
@@ -250,7 +250,7 @@ export function AccountInspector() {
       {address && result?.kind === "not-clone" && (
         <div className="space-y-2">
           <Badge tone="bad">Not a Bloxchain clone</Badge>
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-600">
             The official BasicFactory has no record of minting this address.
             {result.codeSize === 0
               ? " There is also no code at this address (an ordinary wallet or an empty address)."
@@ -262,7 +262,7 @@ export function AccountInspector() {
       {address && result?.kind === "clone-without-code" && (
         <div className="space-y-2">
           <Badge tone="bad">Inconsistent state</Badge>
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-600">
             The factory says it minted this address, but no contract code exists
             there, so the account cannot be read. Nothing is shown rather than
             guessed.

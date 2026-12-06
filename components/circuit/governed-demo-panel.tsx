@@ -87,17 +87,17 @@ const CHECK_TONE: Record<CheckStatus, "good" | "warn" | "bad" | "neutral"> = {
   failed: "bad",
 };
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <div className="space-y-3 rounded-lg border border-gray-800 p-4">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-300">{title}</h3>
+    <div id={id} className="scroll-mt-24 space-y-3 rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-4">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">{title}</h3>
       {children}
     </div>
   );
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <span className="break-all font-mono text-xs text-white">{children}</span>;
+  return <span className="break-all font-mono text-xs text-[#111827]">{children}</span>;
 }
 
 /**
@@ -176,12 +176,12 @@ export function GovernedDemoPanel() {
   const connectedRole = roleOf(conn.address, roles);
 
   return (
-    <section className="space-y-4 rounded-xl border border-yellow-500/40 bg-gray-950 p-5">
+    <section className="space-y-4 rounded-md border border-[#E5E7EB] bg-white p-5">
       <div>
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111827]">
           Governed demo: record one approved proposal (real Sepolia transactions)
         </h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-gray-600">
           Path: <strong>meta-transaction only</strong>. The owner signs EIP-712 typed data and the broadcaster submits it.
           There is no pending timelock request on this path. Nothing here runs by itself: every wallet request below is
           one explicit button, gated by checks you can read.
@@ -194,41 +194,41 @@ export function GovernedDemoPanel() {
           {walletRead ? (
             <>
               <AddressValue address={conn.address ?? "(none)"} />
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-600">
                 Compared with the on-chain roles:{" "}
                 <Badge tone={connectedRole === "neither on-chain role" || connectedRole === "none" || connectedRole === "chain roles not read" ? "warn" : "neutral"}>{connectedRole}</Badge>{" "}
                 on chain {conn.chainId ?? "none"}. Switching accounts changes only this wallet.
               </p>
             </>
           ) : (
-            <p className="text-sm text-gray-400">Not checked yet: reading the wallet connection…</p>
+            <p className="text-sm text-gray-600">Not checked yet: reading the wallet connection…</p>
           )}
         </Row>
         <Row label="Required for the next step">
           {!snap ? (
-            <p className="text-sm text-gray-400">Not checked yet: which step comes next depends on the chain state, which has not been read.</p>
+            <p className="text-sm text-gray-600">Not checked yet: which step comes next depends on the chain state, which has not been read.</p>
           ) : nextStep ? (
-            <p className="text-sm text-white">
+            <p className="text-sm text-[#111827]">
               {STEP_TITLES[nextStep]}: <strong>{STEP_ACTOR[nextStep]}</strong>
               {STEP_ACTOR[nextStep] === "owner" && (roles.owner ? ` (${roles.owner})` : " (on-chain owner not read yet)")}
               {STEP_ACTOR[nextStep] === "broadcaster" && (roles.broadcaster ? ` (${roles.broadcaster})` : " (on-chain broadcaster not read yet)")}
             </p>
           ) : (
-            <p className="text-sm text-green-400">All steps complete.</p>
+            <p className="text-sm text-green-700">All steps complete.</p>
           )}
         </Row>
         <Row label="Configured owner (on-chain OWNER role)">
-          {roles.owner ? <AddressValue address={roles.owner} /> : <p className="text-sm text-gray-400">Not read from the account yet.</p>}
-          <p className="font-mono text-xs text-gray-400">{snap ? eth(snap.ownerBalance) : "balance not read yet"}</p>
+          {roles.owner ? <AddressValue address={roles.owner} /> : <p className="text-sm text-gray-600">Not read from the account yet.</p>}
+          <p className="font-mono text-xs text-gray-600">{snap ? eth(snap.ownerBalance) : "balance not read yet"}</p>
         </Row>
         <Row label="Configured broadcaster (on-chain BROADCASTER role)">
-          {roles.broadcaster ? <AddressValue address={roles.broadcaster} /> : <p className="text-sm text-gray-400">Not read from the account yet.</p>}
-          <p className="font-mono text-xs text-gray-400">{snap ? eth(snap.broadcasterBalance) : "balance not read yet"}</p>
+          {roles.broadcaster ? <AddressValue address={roles.broadcaster} /> : <p className="text-sm text-gray-600">Not read from the account yet.</p>}
+          <p className="font-mono text-xs text-gray-600">{snap ? eth(snap.broadcasterBalance) : "balance not read yet"}</p>
           <MaxFees view={view} />
         </Row>
         <Row label="Governed account">
           <AddressValue address={APPROVED_FLOW.account} />
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-600">
             Owner meta-tx nonce: <span className="font-mono">{snap ? snap.signerNonce.toString() : "not read yet"}</span>. This app does not
             fund the broadcaster and cannot switch wallets for you.
           </p>
@@ -237,7 +237,7 @@ export function GovernedDemoPanel() {
           <button
             onClick={() => void flowController.refresh(deps)}
             disabled={view.busy}
-            className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800 disabled:opacity-40"
+            className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-40"
           >
             Refresh chain state (read-only)
           </button>
@@ -249,28 +249,28 @@ export function GovernedDemoPanel() {
                 : "Not checked yet: the chain has not been read."}
           </span>
         </div>
-        {view.refreshError && <p className="break-words text-xs text-red-400">Read failed: {view.refreshError}</p>}
+        {view.refreshError && <p className="break-words text-xs text-red-700">Read failed: {view.refreshError}</p>}
       </Group>
 
       {/* ---- proposal ---- */}
       <Group title="Proposal and deterministic policy verdict">
         <Row label="Proposal">
           <p className="text-sm">{proposal.proposalId}: {proposal.summary}</p>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-600">
             agent {proposal.agent}, action {proposal.action}, exposure ${fmt(proposal.exposureUsd)}, slippage {proposal.slippageBps} bps, venue {proposal.venue}
           </p>
         </Row>
         <Row label="Proposal hash (stored on-chain)">
           <Mono>{hashProposal(proposal)}</Mono>
-          <details className="text-xs text-gray-400">
+          <details className="text-xs text-gray-600">
             <summary className="cursor-pointer">Canonical JSON that was hashed</summary>
-            <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-gray-300">{canonicalProposalJson(proposal)}</pre>
+            <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-gray-700">{canonicalProposalJson(proposal)}</pre>
           </details>
         </Row>
         <Row label="Policy decision">
           <Badge tone={evaluation.decision === "approve" ? "good" : "bad"}>{evaluation.decision}</Badge>{" "}
           <span className="font-mono text-sm">risk score {evaluation.riskScore}/100</span> ({evaluation.policyId})
-          <ul className="mt-1 space-y-0.5 text-xs text-gray-400">
+          <ul className="mt-1 space-y-0.5 text-xs text-gray-600">
             {evaluation.checks.map((c) => (
               <li key={c.rule}>
                 {c.passed ? "pass" : "FAIL"} {c.rule}: {c.detail}
@@ -295,13 +295,13 @@ export function GovernedDemoPanel() {
         />
       ))}
 
-      <Group title="Local journal">
-        <p className="text-xs text-gray-400">
+      <Group title="Local journal" id="activity">
+        <p className="text-xs text-gray-600">
           Only transaction hashes and the recorder address are kept in this browser, to prevent duplicate submissions while a
           transaction is pending. Chain state decides what is done. Signatures are never stored; they live in memory and are lost on reload.
         </p>
         <Row label="Recorder (saved after its deployment receipt passed every check)">
-          {view.journal.recorder ? <AddressValue address={view.journal.recorder} /> : <span className="text-sm text-gray-400">not deployed yet</span>}
+          {view.journal.recorder ? <AddressValue address={view.journal.recorder} /> : <span className="text-sm text-gray-600">not deployed yet</span>}
         </Row>
       </Group>
     </section>
@@ -320,7 +320,7 @@ function MaxFees({ view }: { view: ReturnType<typeof flowController.getView> }) 
   if (fee <= BigInt(0)) return <p className="text-xs text-gray-500">Not checked yet: no network fee has been read, so no maximum fee is shown.</p>;
   const kinds: StepKind[] = ["guard-config", "role-config", "execute"];
   return (
-    <p className="text-xs text-gray-400">
+    <p className="text-xs text-gray-600">
       Maximum fee (gas limit x estimated max fee of {formatGwei(fee)} gwei):{" "}
       {kinds.map((k) => `${STEP_SPECS[k].label.split(" ")[0]} ${eth(maxUpfront(submitGasLimit(k), fee))}`).join("; ")}. Actual cost is the gas used, usually far less. The wallet may choose its own fee.
     </p>
@@ -398,9 +398,9 @@ function StepCard({
   };
 
   return (
-    <div className={`space-y-3 rounded-lg border p-4 ${active ? "border-yellow-500/40" : "border-gray-800"}`}>
+    <div className={`space-y-3 rounded-md border p-4 ${active ? "border-[#E5E7EB]" : "border-[#E5E7EB]"}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-white">{STEP_TITLES[id]}</h3>
+        <h3 className="text-sm font-semibold text-[#111827]">{STEP_TITLES[id]}</h3>
         <Badge tone={STATUS_TONE[status]}>
           {status === "checking" && evaluation.pending ? "Checking: awaiting confirmation" : STEP_STATUS_LABEL[status]}
         </Badge>
@@ -415,7 +415,7 @@ function StepCard({
 
       {/* checks */}
       <details open={active && !evaluation.done}>
-        <summary className="cursor-pointer text-xs text-gray-400">
+        <summary className="cursor-pointer text-xs text-gray-600">
           Checks ({evaluation.checks.filter((c) => c.ok).length}/{evaluation.checks.length} passing
           {evaluation.checks.some((c) => c.status === "not-checked") ? `, ${evaluation.checks.filter((c) => c.status === "not-checked").length} not checked yet` : ""})
         </summary>
@@ -424,7 +424,7 @@ function StepCard({
             <li key={c.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={CHECK_TONE[c.status]}>{CHECK_LABEL[c.status]}</Badge>
-                <span className="text-xs text-white">{c.label}</span>
+                <span className="text-xs text-[#111827]">{c.label}</span>
               </div>
               <p className="break-words pl-1 text-xs text-gray-500">{c.detail}</p>
             </li>
@@ -434,23 +434,23 @@ function StepCard({
 
       {/* transaction record */}
       {entry && (
-        <div className="space-y-1 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3">
-          <p className="text-xs text-blue-300">
+        <div className="space-y-1 rounded-md border border-blue-200 bg-blue-50 p-3">
+          <p className="text-xs text-blue-700">
             Transaction submitted{entry.resolution ? ` (${entry.resolution})` : " (no final answer yet)"}:
           </p>
           <Mono>{entry.hash}</Mono>
-          <a href={explorerTransactionUrl(entry.hash)} target="_blank" rel="noopener noreferrer" className="block text-xs text-blue-400 hover:text-blue-300">
+          <a href={explorerTransactionUrl(entry.hash)} target="_blank" rel="noopener noreferrer" className="block text-xs text-blue-700 hover:text-blue-800">
             View on Sepolia Etherscan
           </a>
           {!entry.resolution && !evaluation.done && (
             <div className="space-y-2 pt-1">
-              <p className="text-xs text-yellow-400">
+              <p className="text-xs text-amber-700">
                 The result is not known yet. Do not submit this step again. A hash only means the wallet handed the transaction to the network.
               </p>
               <button
                 onClick={() => void flowController.recheck(id as TxStepId, deps)}
                 disabled={view.busy}
-                className="mr-2 rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800 disabled:opacity-40"
+                className="mr-2 rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-40"
               >
                 Check again (read-only)
               </button>
@@ -461,7 +461,7 @@ function StepCard({
                   }
                 }}
                 disabled={view.busy}
-                className="rounded-lg border border-red-500/40 px-3 py-1 text-xs text-red-300 hover:bg-red-500/10 disabled:opacity-40"
+                className="rounded-md border border-red-200 px-3 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-40"
               >
                 I checked: it was dropped
               </button>
@@ -472,12 +472,12 @@ function StepCard({
 
       {report && (
         <details>
-          <summary className="cursor-pointer text-xs text-gray-400">
+          <summary className="cursor-pointer text-xs text-gray-600">
             Receipt verification: {report.ok ? "all checks passed" : "PROBLEMS FOUND"} ({report.resolution})
           </summary>
           <ul className="mt-2 space-y-1">
             {report.checks.map((c) => (
-              <li key={c.id} className="text-xs text-gray-400">
+              <li key={c.id} className="text-xs text-gray-600">
                 <Badge tone={c.ok ? "good" : "bad"}>{c.ok ? "OK" : "FAIL"}</Badge> {c.label}: {c.detail}
               </li>
             ))}
@@ -486,15 +486,15 @@ function StepCard({
       )}
 
       {id === "verify" && view.verification && (
-        <div className={`space-y-1 rounded-lg border p-3 ${view.verification.ok ? "border-green-500/30 bg-green-500/5" : "border-red-500/30 bg-red-500/5"}`}>
-          <p className={`text-sm ${view.verification.ok ? "text-green-400" : "text-red-400"}`}>
+        <div className={`space-y-1 rounded-md border p-3 ${view.verification.ok ? "border-green-200 bg-green-50" : "border-red-200 bg-red-50"}`}>
+          <p className={`text-sm ${view.verification.ok ? "text-green-700" : "text-red-700"}`}>
             {view.verification.ok
               ? "Verified: the governed account executed recordAction and the recorder holds the record."
               : "Verification FAILED. Do not treat the demo as successful."}
           </p>
           <ul className="space-y-1">
             {view.verification.checks.map((c) => (
-              <li key={c.id} className="text-xs text-gray-300">
+              <li key={c.id} className="text-xs text-gray-700">
                 <Badge tone={c.ok ? "good" : "bad"}>{c.ok ? "OK" : "FAIL"}</Badge> {c.label}
                 <p className="break-words pl-1 text-gray-500">{c.detail}</p>
               </li>
@@ -507,7 +507,7 @@ function StepCard({
       {!evaluation.done && (
         <div className="space-y-2">
           {id !== "verify" && (
-            <label className="flex items-start gap-2 text-xs text-gray-300">
+            <label className="flex items-start gap-2 text-xs text-gray-700">
               <input
                 type="checkbox"
                 checked={acknowledged}
@@ -521,12 +521,12 @@ function StepCard({
           <button
             onClick={id === "verify" ? () => void flowController.verify(deps) : click}
             disabled={id === "verify" ? !evaluation.ready || view.busy : !enabled}
-            className="rounded-lg border border-yellow-500/60 bg-yellow-500/10 px-4 py-2 text-sm font-medium text-yellow-300 hover:bg-yellow-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md border border-blue-700 bg-blue-700 px-4 py-2 text-sm font-medium text-[#FFFFFF] hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {buttonLabel[id]}
           </button>
           {!enabled && id !== "verify" && !working && (
-            <p className={`text-xs ${status === "failed" ? "text-red-300" : "text-gray-500"}`}>
+            <p className={`text-xs ${status === "failed" ? "text-red-700" : "text-gray-500"}`}>
               {needsAck
                 ? "A previous attempt's outcome is uncertain. Acknowledge it below before trying again."
                 : status === "ready"
@@ -535,7 +535,7 @@ function StepCard({
             </p>
           )}
           {evaluation.lastAttempt && status !== "completed" && (
-            <p className="text-xs text-yellow-400">
+            <p className="text-xs text-amber-700">
               The previous submission for this step ended as {evaluation.lastAttempt === "reverted" ? "reverted" : "an inner failure (the outer transaction succeeded but the record FAILED)"}.
               Nothing was repeated automatically; a new attempt needs every check above to pass again.
             </p>
@@ -543,13 +543,13 @@ function StepCard({
         </div>
       )}
       {id === "verify" && !evaluation.done && !evaluation.ready && !working && (
-        <p className={`text-xs ${status === "failed" ? "text-red-300" : "text-gray-500"}`}>{reasonLine(status, evaluation)}</p>
+        <p className={`text-xs ${status === "failed" ? "text-red-700" : "text-gray-500"}`}>{reasonLine(status, evaluation)}</p>
       )}
       {evaluation.done && id === "verify" && (
         <button
           onClick={() => void flowController.verify(deps)}
           disabled={view.busy}
-          className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800 disabled:opacity-40"
+          className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-40"
         >
           Verify again (read-only)
         </button>
@@ -566,17 +566,17 @@ function StepCard({
 
 function OuterGasNotice() {
   return (
-    <div className="space-y-1 rounded-lg border border-red-500/40 bg-red-500/5 p-3">
-      <p className="text-sm font-medium text-red-300">
+    <div className="space-y-1 rounded-md border border-red-200 bg-red-50 p-3">
+      <p className="text-sm font-medium text-red-700">
         This step stays blocked: its outer gas requirement has not been validated.
       </p>
-      <p className="text-xs text-gray-300">
+      <p className="text-xs text-gray-700">
         The outer gas limit ({fmt(submitGasLimit("execute"))}) adds an overhead of {fmt(OUTER_GAS_OVERHEAD)} gas that was never measured
         against a real owner signature. The checks below pass or fail on their own; none of them, and no dry run made without a valid
         owner signature, proves that this limit is enough. The app does not guess a replacement and cannot unblock this step itself.
       </p>
-      <p className="text-xs text-gray-400">Evidence still needed:</p>
-      <ol className="list-decimal space-y-0.5 pl-5 text-xs text-gray-400">
+      <p className="text-xs text-gray-600">Evidence still needed:</p>
+      <ol className="list-decimal space-y-0.5 pl-5 text-xs text-gray-600">
         {OUTER_GAS_EVIDENCE_REQUIRED.map((item) => (
           <li key={item}>{item}</li>
         ))}
@@ -605,7 +605,7 @@ function Permissions({ id }: { id: StepId }) {
   } else {
     text = "";
   }
-  return <p className="text-xs text-gray-400">Required permissions: {text}</p>;
+  return <p className="text-xs text-gray-600">Required permissions: {text}</p>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -714,17 +714,17 @@ function StepDetails({
           <AddressValue address={review.target} />
         </Row>
         <Row label="ActionRecorder in this payload">
-          {review.recorder ? <AddressValue address={review.recorder} /> : <span className="text-sm text-gray-400">none</span>}
+          {review.recorder ? <AddressValue address={review.recorder} /> : <span className="text-sm text-gray-600">none</span>}
           <p className="text-xs text-gray-500">
             {review.recorderBound ? "The execution params contain this recorder." : "The execution params do not contain this recorder."}
           </p>
         </Row>
         <Row label="Summary">
-          <ul className="list-disc pl-4 text-xs text-gray-300">{step.intent.summary.map((s) => <li key={s}>{s}</li>)}</ul>
+          <ul className="list-disc pl-4 text-xs text-gray-700">{step.intent.summary.map((s) => <li key={s}>{s}</li>)}</ul>
         </Row>
         <details>
-          <summary className="cursor-pointer text-xs text-gray-400">Full typed-data JSON</summary>
-          <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-black/40 p-2 font-mono text-xs text-gray-300">{typedDataJson(step)}</pre>
+          <summary className="cursor-pointer text-xs text-gray-600">Full typed-data JSON</summary>
+          <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-[#F8F9FB] p-2 font-mono text-xs text-gray-700">{typedDataJson(step)}</pre>
         </details>
       </div>
     );
@@ -759,7 +759,7 @@ function StepDetails({
       </Row>
       <Row label="Simulation (no broadcast)">
         {plan ? (
-          <p className="text-xs"><Badge tone={plan.simulation.ok ? "good" : "bad"}>{plan.simulation.ok ? "would complete" : "would NOT complete"}</Badge> <span className="text-gray-400">{plan.simulation.detail}</span></p>
+          <p className="text-xs"><Badge tone={plan.simulation.ok ? "good" : "bad"}>{plan.simulation.ok ? "would complete" : "would NOT complete"}</Badge> <span className="text-gray-600">{plan.simulation.detail}</span></p>
         ) : (
           <span className="text-xs text-gray-500">Not checked yet: no simulation has been run for this calldata.</span>
         )}
@@ -784,7 +784,7 @@ function DeployGas({ plan }: { plan: NonNullable<View["deployPlan"]> }) {
   if (plan.estimate <= BigInt(0)) {
     return (
       <>
-        <span className="text-sm text-gray-400">No gas estimate.</span>
+        <span className="text-sm text-gray-600">No gas estimate.</span>
         <p className="text-xs text-gray-500">The node returned no estimate, so no limit can be derived. This app never guesses a limit. {plan.simulation.detail}</p>
       </>
     );
@@ -801,7 +801,7 @@ function DeployGas({ plan }: { plan: NonNullable<View["deployPlan"]> }) {
         {limit !== null ? (
           <>Limit {fmt(limit)}: within the cap. Fixed. Never changed or retried by this app. </>
         ) : (
-          <span className="text-red-300">The padded requirement exceeds the cap, so this step is blocked. The cap is never raised automatically. </span>
+          <span className="text-red-700">The padded requirement exceeds the cap, so this step is blocked. The cap is never raised automatically. </span>
         )}
         {limit !== null && feeKnown ? `Maximum fee ${eth(maxUpfront(plan.tx.gas, plan.maxFeePerGas))}. ` : ""}
         Simulation: {plan.simulation.detail}
@@ -813,10 +813,10 @@ function DeployGas({ plan }: { plan: NonNullable<View["deployPlan"]> }) {
 function Calldata({ data }: { data: string }) {
   return (
     <details>
-      <summary className="cursor-pointer text-xs text-gray-400">
+      <summary className="cursor-pointer text-xs text-gray-600">
         Calldata: selector {data.slice(0, 10)}, {(data.length - 2) / 2} bytes (click for the full bytes)
       </summary>
-      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-black/40 p-2 font-mono text-xs text-gray-300">{data}</pre>
+      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-[#F8F9FB] p-2 font-mono text-xs text-gray-700">{data}</pre>
     </details>
   );
 }
@@ -828,31 +828,31 @@ function Calldata({ data }: { data: string }) {
 function RunStatus({ id, run }: { id: StepId; run: RunState | undefined }) {
   if (!run || run.status === "idle") return null;
   if (run.status === "working") {
-    return <p className="text-sm text-yellow-400">Status: {run.phase}</p>;
+    return <p className="text-sm text-amber-700">Status: {run.phase}</p>;
   }
   if (run.status === "rejected") {
     return (
       <div className="space-y-1">
-        <p className="text-sm text-gray-300">
+        <p className="text-sm text-gray-700">
           Status: <Badge tone="neutral">Rejected in the wallet</Badge> Nothing was signed or sent. You can start again.
         </p>
-        <button onClick={() => flowController.reset(id)} className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800">
+        <button onClick={() => flowController.reset(id)} className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6]">
           Clear this notice
         </button>
       </div>
     );
   }
   return (
-    <div className="space-y-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
-      <p className="text-sm text-red-400">Status: <Badge tone="bad">Failed</Badge> {run.kind}</p>
-      <p className="break-words text-xs text-red-300">{run.message}</p>
-      <p className="text-xs text-gray-400">The app did not retry and did not change the gas limit or any fee.</p>
+    <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3">
+      <p className="text-sm text-red-700">Status: <Badge tone="bad">Failed</Badge> {run.kind}</p>
+      <p className="break-words text-xs text-red-700">{run.message}</p>
+      <p className="text-xs text-gray-600">The app did not retry and did not change the gas limit or any fee.</p>
       {run.sentToWallet && (
-        <p className="text-xs text-yellow-400">
+        <p className="text-xs text-amber-700">
           The outcome is uncertain: the request reached the wallet or network. Check the wallet&apos;s activity and Sepolia Etherscan before allowing another attempt.
         </p>
       )}
-      <button onClick={() => flowController.reset(id)} className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800">
+      <button onClick={() => flowController.reset(id)} className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6]">
         {run.sentToWallet ? "I checked, allow another attempt" : "Clear this notice"}
       </button>
     </div>

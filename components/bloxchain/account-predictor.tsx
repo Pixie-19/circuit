@@ -54,12 +54,12 @@ export function AccountPredictor() {
   const result = query.data;
 
   return (
-    <section className="space-y-4 rounded-xl border border-gray-700 bg-gray-900 p-6">
+    <section className="space-y-4 rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111827]">
           Predict account address
         </h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-gray-600">
           Read-only. Asks the official BasicFactory where a new account for the
           connected wallet would be deployed. Nothing is deployed or signed. This
           proposal is separate from the governed account already on Sepolia:
@@ -79,7 +79,7 @@ export function AccountPredictor() {
       </Row>
 
       <div>
-        <label htmlFor="account-index" className="text-sm text-gray-400">
+        <label htmlFor="account-index" className="text-sm text-gray-600">
           Account index (slot)
         </label>
         <input
@@ -87,10 +87,10 @@ export function AccountPredictor() {
           inputMode="numeric"
           value={indexText}
           onChange={(event) => setIndexText(event.target.value.trim())}
-          className="mt-1 block w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 font-mono text-white"
+          className="mt-1 block w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-[#111827]"
         />
         {index === null && (
-          <p className="mt-1 text-sm text-red-400">
+          <p className="mt-1 text-sm text-red-700">
             Enter a whole number from 0 to 2^256 - 1.
           </p>
         )}
@@ -101,17 +101,17 @@ export function AccountPredictor() {
       </Row>
 
       {query.isLoading && (
-        <p className="text-sm text-gray-400">Asking the factory...</p>
+        <p className="text-sm text-gray-600">Asking the factory...</p>
       )}
 
       {query.isError && (
         <div className="space-y-2">
-          <p className="break-words text-sm text-red-400">
+          <p className="break-words text-sm text-red-700">
             Could not read from Sepolia: {errorMessage(query.error)}
           </p>
           <button
             onClick={() => query.refetch()}
-            className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800"
+            className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6]"
           >
             Retry
           </button>

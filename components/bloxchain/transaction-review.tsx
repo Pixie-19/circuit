@@ -20,8 +20,8 @@ const fmt = (n: bigint) => n.toLocaleString("en-US");
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-3 rounded-lg border border-gray-800 p-4">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-300">
+    <div className="space-y-3 rounded-md border border-[#E5E7EB] p-4">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
         {title}
       </h3>
       {children}
@@ -58,18 +58,18 @@ function ReviewResults({ review }: { review: CreationReview }) {
   return (
     <div className="space-y-4">
       <div
-        className={`rounded-lg border p-4 ${
+        className={`rounded-md border p-4 ${
           review.checksPassed
-            ? "border-green-500/30 bg-green-500/5"
-            : "border-red-500/30 bg-red-500/5"
+            ? "border-green-200 bg-green-50"
+            : "border-red-200 bg-red-50"
         }`}
       >
-        <p className={review.checksPassed ? "text-green-400" : "text-red-400"}>
+        <p className={review.checksPassed ? "text-green-700" : "text-red-700"}>
           {review.checksPassed
             ? "Simulation checks passed."
             : "Simulation checks did not pass."}
         </p>
-        <p className="mt-1 text-xs text-gray-400">
+        <p className="mt-1 text-xs text-gray-600">
           This is a dry run at block {review.blockNumber.toString()}. Nothing was
           sent, signed or created, and chain state can change before any real
           transaction is included.
@@ -94,7 +94,7 @@ function ReviewResults({ review }: { review: CreationReview }) {
           ) : (
             <div className="space-y-1">
               <Badge tone="bad">Would fail</Badge>
-              <p className="break-words text-xs text-red-400">
+              <p className="break-words text-xs text-red-700">
                 {review.simulation.error}
               </p>
             </div>
@@ -171,7 +171,7 @@ function ReviewResults({ review }: { review: CreationReview }) {
           ) : (
             <div className="space-y-1">
               <Badge tone="bad">No</Badge>
-              <p className="text-xs text-red-400">
+              <p className="text-xs text-red-700">
                 Short by {formatEther(shortfall)} ETH.
               </p>
             </div>
@@ -180,9 +180,9 @@ function ReviewResults({ review }: { review: CreationReview }) {
       </Group>
 
       {review.warnings.length > 0 && (
-        <ul className="space-y-1 rounded-lg border border-yellow-500/30 bg-yellow-500/5 p-3">
+        <ul className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3">
           {review.warnings.map((warning) => (
-            <li key={warning} className="break-words text-xs text-yellow-400">
+            <li key={warning} className="break-words text-xs text-amber-700">
               {warning}
             </li>
           ))}
@@ -259,14 +259,14 @@ export function TransactionReview({
   });
 
   return (
-    <section className="space-y-4 rounded-xl border border-gray-700 bg-gray-950 p-5">
+    <section className="space-y-4 rounded-md border border-[#E5E7EB] bg-white p-5">
       <div>
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111827]">
           Transaction review (dry run)
         </h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-gray-600">
           The exact transaction that <em>would</em> create the account.{" "}
-          <span className="text-gray-300">
+          <span className="text-gray-700">
             This dry run only simulates it; nothing is sent from this section.
             Sending is a separate, explicit step at the bottom.
           </span>
@@ -274,7 +274,7 @@ export function TransactionReview({
       </div>
 
       {!prepared.ok ? (
-        <p className="break-words text-sm text-red-400">
+        <p className="break-words text-sm text-red-700">
           Cannot prepare the transaction: {prepared.error}
         </p>
       ) : (
@@ -339,7 +339,7 @@ export function TransactionReview({
                 The catalog&apos;s Sepolia limit. A ceiling, not a cost.
               </p>
             </Row>
-            <details className="text-xs text-gray-400">
+            <details className="text-xs text-gray-600">
               <summary className="cursor-pointer">
                 Raw calldata ({(prepared.value.data.length - 2) / 2} bytes)
               </summary>
@@ -351,7 +351,7 @@ export function TransactionReview({
             <button
               onClick={() => query.refetch()}
               disabled={query.isFetching || !reader}
-              className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+              className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
             >
               {query.isFetching ? "Simulating..." : "Simulate (no broadcast)"}
             </button>
@@ -364,13 +364,13 @@ export function TransactionReview({
 
           {query.isError && (
             <div className="space-y-2">
-              <p className="break-words text-sm text-red-400">
+              <p className="break-words text-sm text-red-700">
                 Could not complete the review: {errorMessage(query.error)}.
               </p>
               <button
                 onClick={() => query.refetch()}
                 disabled={query.isFetching}
-                className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+                className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
               >
                 Retry
               </button>
@@ -392,7 +392,7 @@ export function TransactionReview({
 
       <Group title="Phantom compatibility">
         <Badge tone="warn">Not established</Badge>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-gray-400">
+        <ul className="list-disc space-y-1 pl-5 text-xs text-gray-600">
           <li>
             Phantom&apos;s documentation says <code>eth_sendTransaction</code>{" "}
             accepts a dapp-supplied gas limit, and that Sepolia works with

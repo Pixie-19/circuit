@@ -72,7 +72,7 @@ function StatusBadge({ comparison }: { comparison: RowComparison | null }) {
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
-  return <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-300">{children}</h3>;
+  return <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">{children}</h3>;
 }
 
 function AddressList({ addresses, empty }: { addresses: readonly string[]; empty: string }) {
@@ -103,8 +103,8 @@ function RoleCard({
 }) {
   if (!entry.ok) {
     return (
-      <div className="rounded-lg border border-gray-700 p-3">
-        <p className="font-mono text-xs text-gray-400">{shortHash(entry.hash)}</p>
+      <div className="rounded-md border border-[#E5E7EB] p-3">
+        <p className="font-mono text-xs text-gray-600">{shortHash(entry.hash)}</p>
         <Unavailable error={entry.error} />
       </div>
     );
@@ -114,20 +114,20 @@ function RoleCard({
   const removed = baseline ? missingGrants(entry.hash, entry.grants, baseline) : [];
 
   return (
-    <div className="space-y-3 rounded-lg border border-gray-700 p-3">
+    <div className="space-y-3 rounded-md border border-[#E5E7EB] p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-white">{label}</span>
+        <span className="font-semibold text-[#111827]">{label}</span>
         {entry.info.isProtected && <Badge tone="neutral">protected</Badge>}
         {!entry.info.nameMatchesHash && <Badge tone="bad">name does not match hash</Badge>}
       </div>
       <p className="break-all font-mono text-xs text-gray-500">{entry.hash}</p>
-      <p className="text-xs text-gray-400">
+      <p className="text-xs text-gray-600">
         Wallets: {entry.info.walletCount.toString()} of max {entry.info.maxWallets.toString()}
       </p>
       <AddressList addresses={entry.wallets} empty="No wallets" />
 
       <details>
-        <summary className="cursor-pointer text-sm text-blue-400">
+        <summary className="cursor-pointer text-sm text-blue-700">
           {entry.grants.length} function grants
         </summary>
         <ul className="mt-2 space-y-2">
@@ -141,13 +141,13 @@ function RoleCard({
                   {name && <span className="font-mono text-gray-500">{grant.selector}</span>}
                   <StatusBadge comparison={comparison} />
                 </div>
-                <p className="text-gray-400">{grant.actions.join(" | ") || "no actions"}</p>
+                <p className="text-gray-600">{grant.actions.join(" | ") || "no actions"}</p>
               </li>
             );
           })}
         </ul>
         {removed.length > 0 && (
-          <p className="mt-2 text-xs text-yellow-400">
+          <p className="mt-2 text-xs text-amber-700">
             Missing vs baseline ({removed.length}):{" "}
             {removed.map((s) => names.get(s) ?? s).join(", ")}
           </p>
@@ -166,9 +166,9 @@ function FunctionCard({ entry, baseline }: { entry: FunctionEntry; baseline: Bas
     entry.schema.ok && baseline ? compareSchema(entry.schema.value, baseline) : null;
 
   return (
-    <li className="space-y-1 rounded-lg border border-gray-700 p-3 text-xs">
+    <li className="space-y-1 rounded-md border border-[#E5E7EB] p-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-sm text-white">
+        <span className="font-mono text-sm text-[#111827]">
           {entry.schema.ok ? shortSignature(entry.schema.value.functionSignature) : entry.selector}
         </span>
         <span className="font-mono text-gray-500">{entry.selector}</span>
@@ -176,7 +176,7 @@ function FunctionCard({ entry, baseline }: { entry: FunctionEntry; baseline: Bas
       </div>
 
       {entry.schema.ok ? (
-        <p className="text-gray-400">
+        <p className="text-gray-600">
           {entry.schema.value.operationName}
           {entry.schema.value.isProtected ? " · protected" : ""}
           {entry.schema.value.isGrantRevocable ? " · grant revocable" : " · grant not revocable"}
@@ -185,7 +185,7 @@ function FunctionCard({ entry, baseline }: { entry: FunctionEntry; baseline: Bas
         <Unavailable error={entry.schema.error} />
       )}
 
-      <p className="text-gray-400">
+      <p className="text-gray-600">
         Whitelisted targets:{" "}
         {entry.targets.ok ? entry.targets.value.length : "unavailable"} · Hooks:{" "}
         {entry.hooks.ok ? entry.hooks.value.length : "unavailable"}
@@ -303,10 +303,10 @@ function Snapshot({ summary }: { summary: GovernanceSummary }) {
       <div className="space-y-2">
         <SectionTitle>Target whitelist</SectionTitle>
         {detailsQuery.isFetching && !functions && (
-          <p className="text-sm text-gray-400">Reading function schemas and whitelists...</p>
+          <p className="text-sm text-gray-600">Reading function schemas and whitelists...</p>
         )}
         {totals && (
-          <p className="text-sm text-gray-300">
+          <p className="text-sm text-gray-700">
             {totals.pairs === 0
               ? "No external targets are whitelisted. Calls through GuardController to any external contract would revert TargetNotWhitelisted."
               : `${totals.pairs} whitelisted target${totals.pairs === 1 ? "" : "s"} across ${totals.selectorsWithTargets} function${totals.selectorsWithTargets === 1 ? "" : "s"}.`}
@@ -314,13 +314,13 @@ function Snapshot({ summary }: { summary: GovernanceSummary }) {
         )}
         {detailsQuery.isError && (
           <div className="space-y-2">
-            <p className="break-words text-sm text-red-400">
+            <p className="break-words text-sm text-red-700">
               Could not read function details: {errorMessage(detailsQuery.error)}
             </p>
             <button
               onClick={() => detailsQuery.refetch()}
               disabled={detailsQuery.isFetching}
-              className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+              className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
             >
               Retry
             </button>
@@ -340,7 +340,7 @@ function Snapshot({ summary }: { summary: GovernanceSummary }) {
         {!summary.selectors.ok && <Unavailable error={summary.selectors.error} />}
         {functions && (
           <details>
-            <summary className="cursor-pointer text-sm text-blue-400">Show all functions</summary>
+            <summary className="cursor-pointer text-sm text-blue-700">Show all functions</summary>
             <ul className="mt-2 space-y-2">
               {functions.map((entry) => (
                 <FunctionCard key={entry.selector} entry={entry} baseline={baseline} />
@@ -354,16 +354,16 @@ function Snapshot({ summary }: { summary: GovernanceSummary }) {
       <div className="space-y-1">
         <SectionTitle>Baseline</SectionTitle>
         {baselineQuery.isFetching && !baseline && (
-          <p className="text-sm text-gray-400">Reading official default definitions...</p>
+          <p className="text-sm text-gray-600">Reading official default definitions...</p>
         )}
         {baselineQuery.isError && (
-          <p className="text-sm text-yellow-400">
+          <p className="text-sm text-amber-700">
             Baseline unavailable ({errorMessage(baselineQuery.error)}). Rows are not labelled
             default/custom; the values shown are still read live from the account.
           </p>
         )}
         {baseline && (
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-600">
             Compared with the official definition libraries (
             {baseline.sources.map((s) => `${s.name}: ${s.schemas} schemas, ${s.grants} grants`).join("; ")}
             ).
@@ -425,17 +425,17 @@ export function GovernanceInspector() {
   const result = query.data;
 
   return (
-    <section className="space-y-4 rounded-xl border border-gray-700 bg-gray-900 p-6">
+    <section className="space-y-4 rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Governance inspector</h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <h2 className="text-lg font-semibold text-[#111827]">Governance inspector</h2>
+        <p className="mt-1 text-sm text-gray-600">
           Read-only. Shows who holds which role, what each role may do, which functions are
           registered and which targets are whitelisted.
         </p>
       </div>
 
       <div>
-        <label htmlFor="governance-address" className="text-sm text-gray-400">
+        <label htmlFor="governance-address" className="text-sm text-gray-600">
           Account address
         </label>
         <input
@@ -445,26 +445,26 @@ export function GovernanceInspector() {
           placeholder="0x..."
           spellCheck={false}
           autoComplete="off"
-          className="mt-1 block w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 font-mono text-sm text-white"
+          className="mt-1 block w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-sm text-[#111827]"
         />
         {showInvalid && (
-          <p className="mt-1 text-sm text-red-400">
+          <p className="mt-1 text-sm text-red-700">
             Not a valid Ethereum address (a mixed-case address must have a correct checksum).
           </p>
         )}
       </div>
 
-      {query.isFetching && address && <p className="text-sm text-gray-400">Reading from Sepolia...</p>}
+      {query.isFetching && address && <p className="text-sm text-gray-600">Reading from Sepolia...</p>}
 
       {query.isError && (
         <div className="space-y-2">
-          <p className="break-words text-sm text-red-400">
+          <p className="break-words text-sm text-red-700">
             Could not read from Sepolia: {errorMessage(query.error)}
           </p>
           <button
             onClick={() => query.refetch()}
             disabled={query.isFetching}
-            className="rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+            className="rounded-md border border-[#E5E7EB] px-4 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
           >
             Retry
           </button>
@@ -474,7 +474,7 @@ export function GovernanceInspector() {
       {address && result?.kind === "not-clone" && (
         <div className="space-y-2">
           <Badge tone="bad">Not a Bloxchain clone</Badge>
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-600">
             The official BasicFactory has no record of minting this address, so nothing is read from it.
           </p>
         </div>
@@ -483,7 +483,7 @@ export function GovernanceInspector() {
       {address && result?.kind === "clone-without-code" && (
         <div className="space-y-2">
           <Badge tone="bad">Inconsistent state</Badge>
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-600">
             The factory says it minted this address, but no code exists there.
           </p>
         </div>
@@ -492,7 +492,7 @@ export function GovernanceInspector() {
       {address && result?.kind === "owner-unreadable" && (
         <div className="space-y-2">
           <Badge tone="bad">Owner unreadable</Badge>
-          <p className="break-words text-sm text-gray-400">
+          <p className="break-words text-sm text-gray-600">
             Gated data needs a role-holder call sender, which comes from owner(). That read failed:{" "}
             {result.error}
           </p>

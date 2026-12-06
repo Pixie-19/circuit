@@ -17,8 +17,8 @@ function explorerAddressUrl(address: string): string | null {
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-sm text-gray-400">{label}</p>
-      <div className="text-white">{children}</div>
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+      <div className="mt-1 text-[#111827]">{children}</div>
     </div>
   );
 }
@@ -34,7 +34,7 @@ export function AddressValue({ address }: { address: string }) {
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-blue-400 hover:text-blue-300"
+          className="text-blue-700 hover:text-blue-800"
         >
           {address}
         </a>
@@ -48,10 +48,10 @@ export function AddressValue({ address }: { address: string }) {
 type Tone = "good" | "warn" | "bad" | "neutral";
 
 const TONES: Record<Tone, string> = {
-  good: "bg-green-500/10 text-green-400",
-  warn: "bg-yellow-500/10 text-yellow-400",
-  bad: "bg-red-500/10 text-red-400",
-  neutral: "bg-gray-500/10 text-gray-300",
+  good: "bg-green-50 text-green-800",
+  warn: "bg-amber-50 text-amber-800",
+  bad: "bg-red-50 text-red-800",
+  neutral: "bg-gray-100 text-gray-700",
 };
 
 /** Small coloured pill used for yes/no style facts. */

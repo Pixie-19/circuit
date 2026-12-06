@@ -38,8 +38,8 @@ const FAILURE_TITLES: Record<SubmissionFailureKind, string> = {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-3 rounded-lg border border-gray-800 p-4">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-300">
+    <div className="space-y-3 rounded-md border border-[#E5E7EB] p-4">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
         {title}
       </h3>
       {children}
@@ -134,12 +134,12 @@ export function CreationSubmissionPanel({
   const { params } = preflight;
 
   return (
-    <section className="space-y-4 rounded-xl border border-yellow-500/40 bg-gray-950 p-5">
+    <section className="space-y-4 rounded-md border border-[#E5E7EB] bg-white p-5">
       <div>
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111827]">
           Create account on Sepolia (sends a real transaction)
         </h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-gray-600">
           Everything above is read-only. This is the one step that can open a
           wallet confirmation, and it only runs when you press the button below.
         </p>
@@ -153,9 +153,9 @@ export function CreationSubmissionPanel({
                 <Badge tone={check.ok ? "good" : "bad"}>
                   {check.ok ? "OK" : "BLOCKED"}
                 </Badge>
-                <span className="text-sm text-white">{check.label}</span>
+                <span className="text-sm text-[#111827]">{check.label}</span>
               </div>
-              <p className="break-words pl-1 text-xs text-gray-400">{check.detail}</p>
+              <p className="break-words pl-1 text-xs text-gray-600">{check.detail}</p>
             </li>
           ))}
         </ul>
@@ -198,7 +198,7 @@ export function CreationSubmissionPanel({
           <span className="font-mono text-sm">{prepared.selector}</span>
         </Row>
         <Row label="GAS LIMIT">
-          <span className="font-mono text-base font-semibold text-yellow-400">
+          <span className="font-mono text-base font-semibold text-amber-700">
             {fmt(prepared.gasLimit)} gas
           </span>
           <p className="text-xs text-gray-500">
@@ -213,25 +213,25 @@ export function CreationSubmissionPanel({
         )}
       </Group>
 
-      <ul className="space-y-2 rounded-lg border border-yellow-500/30 bg-yellow-500/5 p-3">
-        <li className="text-xs text-yellow-400">
+      <ul className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3">
+        <li className="text-xs text-amber-700">
           Approving in Phantom BROADCASTS a real transaction on the Sepolia
           testnet. It spends test ETH and cannot be undone.
         </li>
-        <li className="text-xs text-yellow-400">
+        <li className="text-xs text-amber-700">
           The gas limit is {fmt(prepared.gasLimit)}. That is deliberate (the
           node&apos;s estimate is below a limit that reliably succeeds) but it is
           very high. Phantom compatibility with this limit has NOT been
           established: Phantom may warn, show a failed simulation, or refuse. If
           it does, this app will not retry with a lower limit or different fees.
         </li>
-        <li className="text-xs text-yellow-400">
+        <li className="text-xs text-amber-700">
           Receiving a transaction hash does not mean the account exists. Whether
           the transaction succeeded is checked afterwards, from its receipt.
         </li>
       </ul>
 
-      <label className="flex items-start gap-2 text-sm text-gray-300">
+      <label className="flex items-start gap-2 text-sm text-gray-700">
         <input
           type="checkbox"
           checked={acknowledged}
@@ -250,7 +250,7 @@ export function CreationSubmissionPanel({
         <button
           onClick={onCreate}
           disabled={!canCreate}
-          className="rounded-lg border border-yellow-500/60 bg-yellow-500/10 px-4 py-2 text-sm font-medium text-yellow-300 hover:bg-yellow-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-md border border-blue-700 bg-blue-700 px-4 py-2 text-sm font-medium text-[#FFFFFF] hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Create account on Sepolia (opens Phantom)
         </button>
@@ -299,7 +299,7 @@ function SubmissionStatus({
       );
     case "checking":
       return (
-        <p className="text-sm text-yellow-400">
+        <p className="text-sm text-amber-700">
           Status: submission pending. Running the final checks (public RPC reads
           only). The wallet has not been asked yet.
         </p>
@@ -307,7 +307,7 @@ function SubmissionStatus({
     case "awaiting-wallet":
       return (
         <div className="space-y-1">
-          <p className="text-sm text-yellow-400">
+          <p className="text-sm text-amber-700">
             Status: wallet confirmation requested. Look at Phantom: it should be
             asking you to confirm or reject the transaction.
           </p>
@@ -319,14 +319,14 @@ function SubmissionStatus({
     case "rejected":
       return (
         <div className="space-y-1">
-          <p className="text-sm text-gray-300">
+          <p className="text-sm text-gray-700">
             Status: <Badge tone="neutral">User rejected</Badge> You rejected the
             request in the wallet. Nothing was sent. You can start again with the
             acknowledgement box and the button.
           </p>
           <button
             onClick={onReset}
-            className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800"
+            className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6]"
           >
             Clear this notice
           </button>
@@ -334,21 +334,21 @@ function SubmissionStatus({
       );
     case "submitted":
       return (
-        <div className="space-y-2 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3">
-          <p className="text-sm text-blue-300">
+        <div className="space-y-2 rounded-md border border-blue-200 bg-blue-50 p-3">
+          <p className="text-sm text-blue-700">
             Status: <Badge tone="good">Submitted</Badge> The wallet returned a
             transaction hash.
           </p>
-          <p className="break-all font-mono text-xs text-white">{status.hash}</p>
+          <p className="break-all font-mono text-xs text-[#111827]">{status.hash}</p>
           <a
             href={explorerTransactionUrl(status.hash)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sm text-blue-400 hover:text-blue-300"
+            className="text-sm text-blue-700 hover:text-blue-800"
           >
             View on Sepolia Etherscan
           </a>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-600">
             A hash only means the wallet handed the transaction to the network.
             It has not been confirmed here: it may still be pending, may fail, or
             may revert, and the account is NOT known to exist. The receipt and the
@@ -358,17 +358,17 @@ function SubmissionStatus({
       );
     case "failed":
       return (
-        <div className="space-y-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
-          <p className="text-sm text-red-400">
+        <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3">
+          <p className="text-sm text-red-700">
             Status: <Badge tone="bad">Failed</Badge> {FAILURE_TITLES[status.kind]}
           </p>
-          <p className="break-words text-xs text-red-300">{status.message}</p>
-          <p className="text-xs text-gray-400">
+          <p className="break-words text-xs text-red-700">{status.message}</p>
+          <p className="text-xs text-gray-600">
             The app did not retry, change the gas limit or change any fee.
           </p>
           {status.sentToWallet ? (
             <>
-              <p className="text-xs text-yellow-400">
+              <p className="text-xs text-amber-700">
                 The outcome is uncertain: the request reached the wallet or
                 network. Check Phantom&apos;s activity and Sepolia Etherscan for
                 the owner address before allowing another attempt, or the same
@@ -377,19 +377,19 @@ function SubmissionStatus({
               </p>
               <button
                 onClick={onReset}
-                className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800"
+                className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6]"
               >
                 I checked, allow another attempt
               </button>
             </>
           ) : (
             <>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-600">
                 Nothing was sent. Fix the cause, then try again.
               </p>
               <button
                 onClick={onReset}
-                className="rounded-lg border border-gray-600 px-3 py-1 text-xs text-white hover:bg-gray-800"
+                className="rounded-md border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827] hover:bg-[#F3F4F6]"
               >
                 Clear this notice
               </button>
